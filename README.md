@@ -16,11 +16,16 @@ Minimal agent-operations bootstrap — a thin cross-agent contract in
 | `contract/ponytail.md` | Ponytail posture reference — ladder, never-cut list, shortcut and disclosure conventions |
 | `contract/loop.md` | Unit-loop companion — machine check, unit cards, bounded retries, deterministic merge, failure returns, undo gates |
 | `contract/review.md` | Review companion — agreement engine, five-element refutation, finding report, fresh independent rounds, triage, stopping rule |
-| `contract/agents/reviewer.md` | Canonical ship-gate subagent definition — read-only, never saw the build, owns the verdict; rendered per harness by `install.py` |
-| `contract/agents/review-finder.md` | Canonical one-flow defect-hunt subagent — dispatched once per complete flow during fan-out; rendered per harness |
+| `contract/agents/reviewer.md` | Canonical ship-gate subagent definition (`read-only`) — never saw the build, owns the verdict; rendered per harness by `install.py` |
+| `contract/agents/review-finder.md` | Canonical one-flow defect-hunt subagent (`read-only`) — dispatched once per complete flow during fan-out; rendered per harness |
+| `contract/agents/builder.md` | Canonical autonomous unit implementer (`workspace-write`) — executes one bounded unit card inside `WRITES:` with TDD, never commits; rendered per harness |
+| `contract/agents/auditor.md` | Canonical repo/spec specialist (`read-only`) — `intended-vs-implemented`, `security-static`, `performance-static`, and `release-gate` checks; rendered per harness |
 | `contract/aider.conf.yml` | Aider config that reads the project `CONVENTIONS.md` alias |
 | `contract/continue.md` | Continue project rule that points at `AGENTS.md` and its companions |
 | `.agents/skills/agents-contract/SKILL.md` | Mandatory session-bootstrap skill encoding the AGENTS.md contract as executable steps |
+| `.agents/skills/agent-teams/SKILL.md` | Autonomous native subagent delegation & Model Panel orchestration replacing external AI CLIs |
+| `.agents/skills/ship-check/SKILL.md` | Autonomous shipping pipeline (docs, derived tests, static audits, bounded remediation, release-gate GO/NO-GO packet) |
+| `.agents/skills/session-continuity/SKILL.md` | Autonomous handover, in-flight status discipline, and retro into `RULES.md`/CodeDNA without tracked ledgers |
 | `.agents/skills/agents-contract/references/contract.md` | Byte-identical mirror of `contract/AGENTS.md`, written by `install.py` (do not edit directly) |
 | `.agents/skills/agents-contract/references/codedna.md` | Byte-identical mirror of `contract/codedna.md`, written by `install.py` (do not edit directly) |
 | `.agents/skills/agents-contract/references/commands.md` | Byte-identical mirror of `contract/RTK.md`, written by `install.py` (do not edit directly) |
@@ -53,39 +58,58 @@ The companions hold the detail the core points to: `codedna.md` for annotations,
 `caveman.md` for reply modes, `ponytail.md` for scope discipline, `loop.md` for
 the unit-level execution loop, and `review.md` for review and ship gates.
 
-## Review agents
+## Canonical subagents
 
-The independent review gate runs on the harness's own subagents, not on a second
-CLI. `contract/agents/` holds two canonical markdown definitions — `reviewer`
-for the ship verdict and `review-finder` for one-flow fan-out — and `install.py`
-renders each into the shape the harness loads:
+Autonomous delegation, audits, and independent review run on the harness's own
+subagents, never on a second CLI. `contract/agents/` holds four canonical
+markdown definitions — `reviewer` (`read-only`), `review-finder` (`read-only`),
+`auditor` (`read-only`), and `builder` (`workspace-write`) — and `install.py`
+renders each into the shape and access profile the harness loads:
 
-| Harness | Agent directory | File shape |
+| Harness | Agent directory | File shape (`read-only` / `workspace-write`) |
 |---|---|---|
-| Claude Code | `~/.claude/agents/` | frontmatter with a comma tool list |
-| Codex | `~/.codex/agents/` | TOML with `developer_instructions` and `sandbox_mode = "read-only"` |
-| Command Code | `~/.commandcode/agents/` | frontmatter with its own tool ids |
-| Grok | `~/.grok/agents/` | frontmatter with `readonly: true` |
-| OpenCode, Kilo | `~/.config/{opencode,kilo}/agents/` | `mode: subagent` plus a permission block |
-| Factory Droid | `~/.factory/droids/` | plain frontmatter |
-| Gemini CLI | `~/.gemini/agents/` | YAML tool list |
+| Claude Code | `~/.claude/agents/` | frontmatter comma tool list (`Bash, Read, Grep, Glob` vs `+ Edit, Write`) |
+| Codex | `~/.codex/agents/` | TOML with `developer_instructions` and `sandbox_mode = "read-only"` or `"workspace-write"` |
+| Command Code | `~/.commandcode/agents/` | frontmatter tool ids (read-only vs `+ write_file, edit_file`) |
+| Grok | `~/.grok/agents/` | frontmatter YAML `tools:` (`bash, read_file, grep_search, list_dir` + `disallowedTools: [search_replace]` vs `+ search_replace`) |
+| OpenCode, Kilo | `~/.config/{opencode,kilo}/agents/` | `mode: subagent` plus permission block (`edit: deny` vs `edit: allow`) |
+| Factory Droid | `~/.factory/droids/` | frontmatter `tools:` array (`Read, LS, Grep, Glob` vs `+ Edit, Create`) |
+| Gemini CLI | `~/.gemini/agents/` | YAML tool list (`run_shell_command, read_file` vs `+ write_file, replace`) |
 
-A review can be widened to a model panel: the same definition body and the same
-brief dispatched to three models in one turn with per-run model overrides. It
-applies to both agents — `reviewer` for the ship verdict, `review-finder` across
-every flow — and never by pinning `model:` in a rendered definition, which would
-collapse the panel to that one model. `review.md` → Model panel holds the rules
-for dispatch, isolation, reading the spread, and counting a panel as one round.
+Read-only verification (`reviewer`, `review-finder`, and `auditor`) can be
+widened to a model panel: the same definition body and the same brief
+dispatched to three models in one turn with per-run model overrides, never by
+pinning `model:` in a rendered definition (which would collapse the panel to
+that one model). `builder` runs single-model per unit card on strictly disjoint
+`WRITES:` paths. `review.md` → Model panel and `.agents/skills/agent-teams/SKILL.md`
+hold the rules for dispatch, isolation, reading the spread, and counting a panel
+as one round.
 
-No rendered shape grants an edit or write tool, and Codex gets a real read-only
-sandbox. The others need shell to run `git log` and `git diff`, and no agent
-format it can express both ways sandboxes that shell: OpenCode and Kilo get
-`edit: deny` with `bash: allow`, Grok gets `readonly: true`, and Factory Droid
-carries no field at all. There the definition's own instruction is the control,
-so a round on those harnesses names it. Agents are written, never linked: the
-bytes differ per harness, and they are a user-scope surface — no project agent
-directory is assumed. A differing existing agent file belongs to the user and is
-refused unless `--force`.
+Read-only shapes grant no edit or write tool, and how far that is enforced
+differs per harness (`HARNESSES.md` → "How far a `read-only` profile is
+enforced"). Codex adds a real sandbox; Grok enforces its `tools:` allowlist but
+fails open when it cannot map an id, so the rendered list uses Grok's own names
+(`bash`, `read_file`, `grep_search`, `list_dir`) plus `disallowedTools:
+[search_replace]` — a stale `tools: shell_command, read_file, grep, glob` header
+silently leaves `write_file` available. Factory Droid takes a category string or
+an array, never a comma-separated string: the array is `Read, LS, Grep, Glob,
+Execute`, because the built-in `read-only` category omits `Execute` and a
+reviewer needs shell for `git log`/`git diff`. That trades Factory's "never
+above Low autonomy" clamp for a reviewer that can read a git range; `Execute`
+is unsandboxed there, so writes stay instruction-only. `workspace-write` shapes
+grant file edit/write tools for bounded `builder` units while the agent body
+forbids git commits, pushes, and edits outside `WRITES:`. OpenCode and Kilo set
+`edit: deny` with `bash: allow`, so shell writes are unsandboxed there. Where
+shell is unsandboxed, the agent body's instruction is the control and a round
+names which controls were enforced vs instruction-only. Agents are written,
+never linked: the bytes differ per harness, and they are a user-scope surface —
+no project agent directory is assumed; `install.py` also mirrors all four
+canonical bodies into `.agents/skills/agent-teams/references/` so harnesses
+without an agent directory (`agy`, Pi, Cline, `fx`) still have byte-identical
+role definitions on disk. A file whose instructions you edited, or whose
+frontmatter you extended, belongs to you and is refused unless `--force`; a
+header-only difference from an earlier release upgrades in place, and the
+refusal message says so.
 
 ## Bootstrapping
 
@@ -130,14 +154,14 @@ scope copies.
 | Antigravity CLI (`agy`) | `~/.gemini/config/{AGENTS,GEMINI}.md`, companions, `skills/*` | `AGENTS.md`, companions. No `GEMINI.md` copy: `agy` caps each rule file at 24,000 bytes and shares a 20,000-token rules budget (`AGENTS.md` and every companion stay below 24,000 bytes so `AGENTS.md` loads intact without spending the token budget twice) |
 | Crush | `~/.config/crush/CRUSH.md`, companions | `CRUSH.md`, companions |
 | Qwen Code | `~/.qwen/QWEN.md`, companions | `QWEN.md`, companions |
-| fx | `~/.fx/AGENTS.md`, companions as regular files, `~/.fx/skills/agents-contract` | `AGENTS.md`, companions |
-| Hermes | `~/.hermes/skills/agents-contract`; project instructions only | `AGENTS.md`, companions |
+| fx | `~/.fx/AGENTS.md`, companions as regular files, `~/.fx/skills/*` | `AGENTS.md`, companions |
+| Hermes | `~/.hermes/skills/*`; project instructions only | `AGENTS.md`, companions |
 | OpenClaw / claw | `~/.openclaw/workspace/AGENTS.md`, companions; `.agents/skills` fallback | `AGENTS.md`, companions |
-| Jcode | `~/AGENTS.md`, companions, `~/.jcode/skills/agents-contract` | `AGENTS.md`, companions |
+| Jcode | `~/AGENTS.md`, companions, `~/.jcode/skills/*` | `AGENTS.md`, companions |
 | OMP | `~/.omp/agent/AGENTS.md`, companions; `.agents/skills` fallback | `AGENTS.md`, companions |
-| Forge | `~/forge/AGENTS.md`, companions, `~/forge/skills/agents-contract` | `AGENTS.md`, companions |
-| Smelt | `~/.config/smelt/AGENTS.md`, companions, `~/.config/smelt/skills/agents-contract` | `AGENTS.md`, companions |
-| Codewhale | `~/.codewhale/skills/agents-contract`; project instructions only | `AGENTS.md`, companions |
+| Forge | `~/forge/AGENTS.md`, companions, `~/forge/skills/*` | `AGENTS.md`, companions |
+| Smelt | `~/.config/smelt/AGENTS.md`, companions, `~/.config/smelt/skills/*` | `AGENTS.md`, companions |
+| Codewhale | `~/.codewhale/skills/*`; project instructions only | `AGENTS.md`, companions |
 | Copilot CLI | `~/.copilot/copilot-instructions.md`; `.agents/skills` fallback | `AGENTS.md`, companions |
 | Aider | `~/.aider.conf.yml` → reads project `CONVENTIONS.md` | `CONVENTIONS.md`, `.aider.conf.yml`, companions |
 | Cursor | — (project only) | `AGENTS.md`, companions |
@@ -212,9 +236,10 @@ symlink or `~/.fx/skills/delete-comment` copy from earlier installs manually.
 ### Keeping the mirrors in sync
 
 `references/contract.md` is written by `install.py` from `contract/AGENTS.md`,
-`references/codedna.md` from `contract/codedna.md`, and
-`references/commands.md` from `contract/RTK.md`, on every run; do not edit the
-copies by hand. Edit the source under `contract/`, then re-run the installer.
+`references/codedna.md` from `contract/codedna.md`, `references/commands.md`
+from `contract/RTK.md`, and `.agents/skills/agent-teams/references/*.md` from
+`contract/agents/*.md`, on every run; do not edit the copies by hand. Edit the
+source under `contract/`, then re-run the installer.
 To verify without writing:
 
 ```bash
@@ -366,7 +391,7 @@ python3 bench/discovery_tokens.py /path/to/repo --query "renew user" --query "vp
 | [`jbarbier/CLAUDE.md`](https://github.com/jbarbier/CLAUDE.md) | Operating-contract influence — complete real fixes, search before building, verify before completion |
 | [`multica-ai/andrej-karpathy-skills`](https://github.com/multica-ai/andrej-karpathy-skills) | Karpathy behavioral guidelines — think before coding, simplicity first, surgical changes |
 | [`affaan-m/ECC`](https://github.com/affaan-m/ECC) | Rule packs for coding style, security, testing, git workflow, code review |
-| [`phuryn/product-engineering`](https://github.com/phuryn/product-engineering) | `code-review` and `independent-review` skill cores — agreement/refutation engine, fresh isolated reviewer rounds, triage and stopping rule |
+| [`phuryn/product-engineering`](https://github.com/phuryn/product-engineering) | `code-review`, `independent-review`, `agent-teams`, `ai-shipping`, and `agent-harness` cores — adapted into autonomous native subagents (`reviewer`, `review-finder`, `builder`, `auditor`) and workflow skills (`agent-teams`, `ship-check`, `session-continuity`) with zero external CLI calls |
 | [`Larens94/codedna`](https://github.com/Larens94/codedna) | CodeDNA source-annotation convention — hand-applied; lowheat ships its own read-only checker |
 
 ## License

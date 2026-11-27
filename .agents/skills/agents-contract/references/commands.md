@@ -6,7 +6,7 @@ output your agent reads by 60-90% on dev operations. Full reference:
 `rtk --version` for your build, and treat anything missing from `rtk --help`
 and this catalogue as unsupported. For proxied tools, subcommand help is the
 wrapped tool's help (`rtk ls --help` prints `ls` help); RTK's own commands keep
-theirs. lowheat installs no RTK hook: these rules are instruction-only.
+theirs. This contract installs no RTK hook: these rules are instruction-only.
 
 ## The one rule: decide by intent, never by size
 

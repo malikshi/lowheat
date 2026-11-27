@@ -8,8 +8,10 @@ description: MANDATORY bootstrap for every task under the repository's AGENTS.md
 Canonical detail: `references/contract.md`, byte-identical to `AGENTS.md`.
 `references/codedna.md` covers annotations and `references/commands.md` the RTK
 catalogue. Companions `caveman.md`, `ponytail.md`, `semble.md`, `loop.md`, and `review.md`
-sit beside `AGENTS.md`; this skill does not duplicate them. The review gate
-dispatches the installed `reviewer` and `review-finder` subagents.
+sit beside `AGENTS.md`; this skill does not duplicate them. Canonical native
+subagents (`builder`, `auditor`, `reviewer`, `review-finder`) and sibling
+workflow skills (`agent-teams`, `ship-check`, `session-continuity`) handle
+autonomous multi-unit delegation, shipping audits, and session continuity.
 
 ## 0. Startup gate (before any task tool call)
 
@@ -20,18 +22,6 @@ dispatches the installed `reviewer` and `review-finder` subagents.
    (RTK-wrapped default; raw only for exact bytes, parseable output, streaming,
    or secrets, stating why). Do not end Turn 1 after stating these — proceed
    directly into the Work Loop.
-3. **Check installed surfaces** when a contract or skill changed and the
-   lowheat checkout is available: `python3 install.py --check --harness <name>`
-   (use `/usr/bin/python3` or `.venv/bin/python` if a `python3` shim on `PATH`
-   fails). Refresh missing or installer-owned links without `--force`; use
-   `--force` only after confirming a differing target is an older lowheat copy,
-   never a user-owned file. If user-scope config paths are read-only inside a
-   sandbox, sync repo mirrors via
-   `python3 -c 'import install; install.sync_contract_mirror(install.CONTRACT_DIR, install.SKILL_DIR)'`
-   and read canonical `contract/` files from disk instead of asking for sandbox
-   escalation. Re-read updated files from disk in-session;
-   never block waiting for a human harness restart (note the refresh for
-   future sessions in the final report).
 
 Starting task work before steps 1–2 is non-compliant. Stop, perform them, then
 continue.
@@ -63,8 +53,8 @@ Each step ends with its gate. Unit mechanics: `loop.md`.
 7. **Report, learn, and record.** Stop on a passing check, two rounds with no
    new evidence, or the budget. Report changed/checked/rejected/approval/
    unverified; write the learned rule into CodeDNA `rules:`, a project
-   `RULES.md` for cross-file invariants, or the contract when contributing to
-   lowheat. Gate: a reviewer can rerun every claimed check.
+   `RULES.md` for cross-file invariants, or the contract itself when
+   contributing upstream. Gate: a reviewer can rerun every claimed check.
 
 If a step fails, fix the root cause; do not work around it or declare done.
 
@@ -209,14 +199,15 @@ Apply to every source file whose language supports comments; never annotate
   risk in the final report, PR body, or commit message.
 - Pre-review: checks pass, no conflicts, branch current with target. A short
   clean round or a round that could not read the subject is a failed round.
-- **Model panel** — to widen one round, dispatch the `reviewer` or
-  `review-finder` body plus the same brief (using `review.md`'s method + report
-  block when no agent file exists on disk) to three models in one turn with
-  per-run model overrides (or distinct tier enum values when the tool schema
-  rejects catalog strings), never by pinning `model` in the installed
-  definition. Members stay isolated; a lone member's finding gets the full five
-  elements, not a majority vote; a panel is one round, not three. Fan-out
-  applies it to every flow or not at all, never to some flows.
+- **Model panel** — to widen one round, dispatch the `reviewer`,
+  `review-finder`, or `auditor` body plus the same brief (using `review.md`'s
+  method + report block or `agent-teams` `references/` when no agent file exists
+  on disk) to three models in one turn with per-run model overrides (or distinct
+  tier enum values when the tool schema rejects catalog strings), never by
+  pinning `model` in the installed definition. Members stay isolated; a lone
+  member's finding gets the full five elements, not a majority vote; a panel is
+  one round, not three. Fan-out applies it to every flow or not at all, never to
+  some flows.
 - CRITICAL = BLOCK; HIGH = WARN; MEDIUM = INFO (including an unexplained file
   over the 800-line ceiling); LOW = NOTE. MEDIUM is fixed or recorded with a
   reason; LOW may be skipped. Approve only with no CRITICAL/HIGH; a security
@@ -248,9 +239,6 @@ separate ledger.
 ## 8. Verification
 
 - Docs/config: syntax check or targeted grep.
-- Installed contract surface, in the source checkout:
-  `python3 install.py --check --harness <name>`
-  (read-only; `--force` refresh only after reviewing replacements).
 - Python: the relevant `rtk pytest` target, or `python3 -m pytest` (or
   `python3 -m unittest`) without RTK.
 - Go: `rtk go build ./...` and `rtk go vet ./...`.

@@ -154,7 +154,7 @@ a `find /` sweep for this script is slow enough to be killed. In user scope the
 skill is linked into each harness config directory, so the path is under that
 harness's `skills/agents-contract/scripts/codedna_check.py` (for example
 `~/.claude`, `~/.codex`, `~/.commandcode`, `~/.grok`, or `~/.agents`); in the
-lowheat checkout it is `.agents/skills/agents-contract/scripts/codedna_check.py`.
+contract source it is `.agents/skills/agents-contract/scripts/codedna_check.py`.
 Skip the run when an install ships no script. With no flags it
 checks L1 headers (missing
 files/fields, `filename — description` form, field order, `used_by:` targets

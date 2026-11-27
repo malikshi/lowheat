@@ -1,16 +1,16 @@
 """install.py — Put the contract in front of every harness that reads it.
 
-exports: AGENTS_DIR | HARNESSES | SPECS | HarnessPlan | HarnessSpec | SKILLS_DIR | SKILL_DIRS | detect | find_conflicts | main | plan_harnesses | plan_project | render_agent | render_agents | render_grok_rules | sync_contract_mirror
+exports: AGENTS_DIR | HARNESSES | SPECS | HarnessPlan | HarnessSpec | SKILLS_DIR | SKILL_DIRS | TEAM_SKILL_DIR | detect | find_conflicts | main | plan_harnesses | plan_project | render_agent | render_agents | render_grok_rules | sync_agent_references | sync_contract_mirror
 used_by: README.md → the install section
 used_by: tests/test_install.py → AGENTS_DIR, CONTRACT_DIR, HARNESSES, HOME_DIR, SKILL_DIR, SKILL_DIRS, HarnessPlan, apply_plan, detect, find_conflicts, main, plan_harnesses, plan_project, render_agent, render_agents, render_grok_rules, sync_contract_mirror [cascade]
 used_by: tests/test_docs.py → CONTRACT_DIR, SKILL_DIR, SKILLS_DIR, COMPANIONS, AGENTS_DIR [cascade]
 related: contract/AGENTS.md is the source and contract/*.md are its companions.
-rules:   Emit per harness from SPECS, never hand-copy. Review agents live in `contract/agents/*.md` as one canonical markdown body; `agent_format` renders that body into each harness's subagent file shape (markdown frontmatter, Gemini tool list, opencode permission block, or Codex TOML), because a definition written for one harness does not load in another. Agents are written, never linked, since the bytes differ per harness, and they are a user-scope surface only: no project agent directory is assumed. A differing existing agent file is user-owned and refused unless --force. AGENTS.md is the thin core and names its companions by bare filename, so every harness receives the contract plus the companions beside it, or as standalone rules where the harness scans a rules directory. User scope symlinks unless a harness refuses links; fx gets regular files and a real skill copy. Project scope copies. Every skill under `.agents/skills` that holds a SKILL.md is installed, so a new repo skill becomes available to every harness without an installer edit; a harness with `skill_dir` receives all of them, and one that discovers the central `.agents/skills` leaves it unset. `global_files` and `project_files` map extra config files, such as Aider's `.aider.conf.yml`, to a contract source. A broken symlink contributes nothing, so verify every emitted path before reporting success. Never overwrite a file the user owns: a differing regular file or directory is refused unless --force, which replaces it outright. Directory comparisons and copies ignore Python bytecode caches, which tests recreate. User scope links a harness's several rule filenames at ONE target so a harness that dedups by realpath loads the contract once; project scope gets no alias for agy, whose 24,000-byte per-file rule cap and 20,000-token rules budget would otherwise be spent twice.
-agent:   fx | unknown | 2026-11-05 | unknown | added read-only --check drift verification and documented the contract bootstrap
+rules:   Emit per harness from SPECS, never hand-copy. Canonical subagents live in `contract/agents/*.md` as one markdown body with an optional `access:` frontmatter field (`read-only` default, or `workspace-write`); `agent_format` renders that body into each harness's subagent file shape (markdown frontmatter, Gemini tool list, opencode permission block, or Codex TOML), because a definition written for one harness does not load in another. Agents are written, never linked, since the bytes differ per harness, and they are a user-scope surface only: no project agent directory is assumed. A differing existing agent file is user-owned and refused unless --force. AGENTS.md is the thin core and names its companions by bare filename, so every harness receives the contract plus the companions beside it, or as standalone rules where the harness scans a rules directory. User scope symlinks unless a harness refuses links; fx gets regular files and a real skill copy. Project scope copies. Every skill under `.agents/skills` that holds a SKILL.md is installed, so a new repo skill becomes available to every harness without an installer edit; a harness with `skill_dir` receives all of them, and one that discovers the central `.agents/skills` leaves it unset. `global_files` and `project_files` map extra config files, such as Aider's `.aider.conf.yml`, to a contract source. A broken symlink contributes nothing, so verify every emitted path before reporting success. Never overwrite a file the user owns: a differing regular file or directory is refused unless --force, which replaces it outright. Directory comparisons and copies ignore Python bytecode caches, which tests recreate. User scope links a harness's several rule filenames at ONE target so a harness that dedups by realpath loads the contract once; project scope gets no alias for agy, whose 24,000-byte per-file rule cap and 20,000-token rules budget would otherwise be spent twice.
 agent:   unknown | nexrouter | 2026-11-21 | unknown | SKILL_DIRS replaces the one hardcoded skill so delete-comment reaches every harness
 agent:   fx | unknown | 2026-11-23 | unknown | registered review.md as the seventh companion for every harness
 agent:   gemini-4-carbon | google | 2026-11-24 | unknown | dropped agy's project alias: two identical copies spend its 24 KB per-file rule cap twice, while user scope links both names at one target and dedups by realpath
 agent:   gemini-4-neon | google | 2026-11-26 | d7bcc136-70e7-4923-8114-ec7f030fb78d | updated stale 30 KB agy rule note after slimming AGENTS.md under 24,000 bytes
+agent:   gemini-4-neon | google | 2026-11-27 | eec2bc8a-0dbb-4284-b7f1-f972f688df68 | added read-only and workspace-write agent access profiles for builder and auditor rendering
 """
 
 from __future__ import annotations
@@ -28,18 +28,64 @@ CONTRACT_DIR = _HERE / "contract"
 AGENTS_DIR = CONTRACT_DIR / "agents"
 SKILLS_DIR = _HERE / ".agents" / "skills"
 SKILL_DIR = SKILLS_DIR / "agents-contract"
+TEAM_SKILL_DIR = SKILLS_DIR / "agent-teams"
 COMPANIONS = ("codedna.md", "RTK.md", "semble.md", "caveman.md", "ponytail.md", "loop.md", "review.md")
 _COPY_IGNORE = shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo")
 _AGENT_TOOLS = {
-    "claude": ['tools: Bash, Read, Grep, Glob'],
-    "commandcode": ["tools: shell_command, read_file, read_directory, grep, glob"],
-    "grok": ["readonly: true", "tools: shell_command, read_file, grep, glob"],
-    "opencode": ["mode: subagent", "permission:", "  edit: deny", "  bash: allow", "  read: allow"],
-    "gemini": ["tools:", "  - run_shell_command", "  - read_file"],
-    "plain": [],
+    "read-only": {
+        "claude": ["tools: Bash, Read, Grep, Glob"],
+        "commandcode": ["tools: shell_command, read_file, read_directory, grep, glob"],
+        "factory": [
+            "tools:",
+            "  - Read",
+            "  - LS",
+            "  - Grep",
+            "  - Glob",
+            "  - Execute",
+        ],
+        "grok": [
+            "tools:",
+            "  - bash",
+            "  - read_file",
+            "  - grep_search",
+            "  - list_dir",
+            "disallowedTools:",
+            "  - search_replace",
+        ],
+        "opencode": ["mode: subagent", "permission:", "  edit: deny", "  bash: allow", "  read: allow"],
+        "gemini": ["tools:", "  - run_shell_command", "  - read_file"],
+        "plain": [],
+    },
+    "workspace-write": {
+        "claude": ["tools: Bash, Read, Edit, Write, Grep, Glob"],
+        "commandcode": ["tools: shell_command, read_file, read_directory, write_file, edit_file, grep, glob"],
+        "factory": [
+            "tools:",
+            "  - Read",
+            "  - Edit",
+            "  - Create",
+            "  - Grep",
+            "  - Glob",
+            "  - Execute",
+        ],
+        "grok": [
+            "tools:",
+            "  - bash",
+            "  - read_file",
+            "  - search_replace",
+            "  - grep_search",
+            "  - list_dir",
+        ],
+        "opencode": ["mode: subagent", "permission:", "  edit: allow", "  bash: allow", "  read: allow"],
+        "gemini": ["tools:", "  - run_shell_command", "  - read_file", "  - write_file", "  - replace"],
+        "plain": [],
+    },
 }
 _AGENT_SUFFIX = {"codex": ".toml"}
-_CODEX_SANDBOX = 'sandbox_mode = "read-only"'
+_CODEX_SANDBOX = {
+    "read-only": 'sandbox_mode = "read-only"',
+    "workspace-write": 'sandbox_mode = "workspace-write"',
+}
 
 
 def _skill_dirs() -> tuple[Path, ...]:
@@ -90,7 +136,7 @@ SPECS = (
     HarnessSpec("commandcode", ("commandcode", "command-code"), ".commandcode", ("AGENTS.md",), agent_dir="agents", agent_format="commandcode"),
     HarnessSpec("grok", ("grok",), ".grok", ("AGENTS.md",), companions="rules", project_rules_dir=".grok/rules", agent_dir="agents", agent_format="grok"),
     HarnessSpec("opencode", ("opencode",), ".config/opencode", ("AGENTS.md",), skill_dir=None, agent_dir="agents", agent_format="opencode"),
-    HarnessSpec("factory", ("droid",), ".factory", ("AGENTS.md",), agent_dir="droids"),
+    HarnessSpec("factory", ("droid",), ".factory", ("AGENTS.md",), agent_dir="droids", agent_format="factory"),
     HarnessSpec("kilo", ("kilo", "kilocode"), ".config/kilo", ("AGENTS.md",), skill_dir=None, agent_dir="agents", agent_format="opencode"),
     HarnessSpec("pi", ("pi",), ".pi/agent", ("AGENTS.md",)),
     HarnessSpec("cline", ("cline",), ".agents", ("AGENTS.md",)),
@@ -116,6 +162,7 @@ SPECS = (
 HARNESSES = tuple(spec.name for spec in SPECS)
 HOME_DIR = {spec.name: spec.config_dir for spec in SPECS}
 SPEC_BY_NAME = {spec.name: spec for spec in SPECS}
+_AGENT_DIRS = frozenset(spec.agent_dir for spec in SPECS if spec.agent_dir)
 
 
 @dataclass(frozen=True)
@@ -144,7 +191,7 @@ def detect(spec: HarnessSpec, home: Path) -> bool:
 def render_agent(path: Path, agent_format: str = "plain") -> str:
     """Render one canonical agent file into a harness subagent definition.
 
-    Rules:   The canonical file is markdown with a `---` block of `key: value` lines holding `name` and `description`, and its body is kept verbatim so every rendered shape carries identical instruction text. Refuse an unclosed block, a missing name, or a body that cannot sit inside a TOML multi-line literal, rather than shipping a definition the harness cannot parse. Every harness reads those two fields; the rest differs — Gemini takes a YAML tool list, opencode and Kilo a permission block, Claude, Grok and Command Code a comma tool list of their own ids, and Codex TOML with a read-only sandbox because it does not read markdown agents. A definition written in one shape does not load in another, so render per `agent_format`. No shape grants an edit or write tool, but only Codex's sandbox actually blocks writes; elsewhere the reviewer needs shell for `git log` and `git diff`, and that shell is not sandboxed. Say so rather than claiming an enforcement the format does not provide.
+    Rules:   The canonical file is markdown with a `---` block of `key: value` lines holding `name`, `description`, and optional `access` (`read-only` default, or `workspace-write`), and its body is kept verbatim so every rendered shape carries identical instruction text. Refuse an unclosed block, a missing name, an unknown access profile, or a body that cannot sit inside a TOML multi-line literal, rather than shipping a definition the harness cannot parse. Never forward `access` into harness frontmatter; translate it into each harness's tool list, permission block, or Codex `sandbox_mode`. Read-only definitions grant no edit or write tool; Codex enforces that with a sandbox and Grok by allowlist, which fails open on an unmappable id, so Grok must receive its own names. Factory takes a category string or an array, never a comma-separated string, and its `read-only` category omits `Execute`, so the array lists the read tools plus `Execute` for `git diff`. Elsewhere the definition's own instruction is the control and a round names that rather than claiming an enforcement the format does not provide. Workspace-write definitions grant file edit/write tools for bounded unit builders while relying on the agent body to forbid git history mutations.
     """
     lines = path.read_text(encoding="utf-8").splitlines()
     if not lines or lines[0].strip() != "---":
@@ -160,6 +207,9 @@ def render_agent(path: Path, agent_format: str = "plain") -> str:
     name = fields.get("name")
     if not name:
         raise ValueError(f"{path.name} frontmatter has no name")
+    access = fields.get("access", "read-only")
+    if access not in _AGENT_TOOLS:
+        raise ValueError(f"{path.name} has unknown access profile {access!r}")
     description = fields.get("description", "")
     body = "\n".join(lines[end + 1 :]).strip() + "\n"
     if agent_format == "codex":
@@ -168,13 +218,14 @@ def render_agent(path: Path, agent_format: str = "plain") -> str:
         return (
             f"name = {json.dumps(name)}\n"
             f"description = {json.dumps(description)}\n"
-            f"{_CODEX_SANDBOX}\n"
+            f"{_CODEX_SANDBOX[access]}\n"
             "developer_instructions = '''\n"
             f"{body}"
             "'''\n"
         )
     header = ["---", f"name: {name}", f"description: {description}"]
-    header.extend(_AGENT_TOOLS.get(agent_format, _AGENT_TOOLS["plain"]))
+    tools = _AGENT_TOOLS[access]
+    header.extend(tools.get(agent_format, tools["plain"]))
     return "\n".join([*header, "---"]) + "\n\n" + body
 
 
@@ -225,6 +276,22 @@ def sync_contract_mirror(
         (contract_dir / "RTK.md", references / "commands.md"),
     )
     return [(target, _sync_copy(source, target, dry_run)) for source, target in pairs]
+
+
+def sync_agent_references(
+    agents_dir: Path, team_skill_dir: Path, dry_run: bool = False
+) -> list[tuple[Path, str]]:
+    """Mirror canonical subagent definitions into `agent-teams/references/`.
+
+    Rules:   Harnesses without an agent directory (such as `agy`, Pi, Cline, and `fx`) still load skills under `.agents/skills/`. Mirroring `contract/agents/*.md` into `agent-teams/references/` gives runtime subagents and Model Panels byte-identical role bodies on disk without consuming any rule-file token budget. Compare before writing so re-runs report `unchanged` and honor `dry_run`.
+    """
+    if not agents_dir.is_dir() or not team_skill_dir.is_dir():
+        return []
+    references = team_skill_dir / "references"
+    return [
+        (references / source.name, _sync_copy(source, references / source.name, dry_run))
+        for source in sorted(agents_dir.glob("*.md"))
+    ]
 
 
 def _companion_links(base: Path) -> dict[Path, Path]:
@@ -340,14 +407,97 @@ def _same_tree(left: Path, right: Path) -> bool:
     )
 
 
+def _agent_body(text: str) -> str:
+    """Return a rendered agent's instruction body without its frontmatter.
+
+    Rules:   An earlier release wrote the same canonical body under a different header (Grok `readonly: true`, Factory's tool list). Comparing bodies distinguishes our own previous render from a user-authored agent: an edit to the body is the user's, a header-only change is ours. Strip the markdown `---` block or the Codex `developer_instructions` literal, then compare trimmed text.
+    """
+    lines = text.splitlines()
+    if lines and lines[0].strip() == "---":
+        try:
+            end = lines.index("---", 1)
+        except ValueError:
+            return text.strip()
+        return "\n".join(lines[end + 1 :]).strip()
+    marker = "developer_instructions = '''"
+    if marker in text:
+        body = text.split(marker, 1)[1]
+        if body.endswith("'''\n"):
+            body = body[: -len("'''\n")]
+        elif body.endswith("'''"):
+            body = body[: -len("'''")]
+        return body.strip()
+    return text.strip()
+
+
+_GENERATED_AGENT_KEYS = frozenset(
+    {
+        "name",
+        "description",
+        "tools",
+        "disallowedTools",
+        "mode",
+        "permission",
+        "edit",
+        "bash",
+        "read",
+        "readonly",
+        "sandbox_mode",
+        "developer_instructions",
+    }
+)
+
+
+def _agent_header_keys(text: str) -> set[str]:
+    """Return the frontmatter keys a rendered agent file carries.
+
+    Rules:   Read the markdown `---` block or the Codex TOML keys before `developer_instructions`, including opencode's nested permission keys, which are indented `key: value` lines. A line with neither separator is not a key. An unclosed markdown block yields the keys it could read, since the body check that follows decides ownership anyway.
+    """
+    lines = text.splitlines()
+    keys: set[str] = set()
+    if lines and lines[0].strip() == "---":
+        try:
+            end = lines.index("---", 1)
+        except ValueError:
+            end = len(lines)
+        header, separator = lines[1:end], (":", "=")
+    else:
+        header, separator = [], ("=",)
+        for line in lines:
+            if line.startswith("developer_instructions"):
+                break
+            header.append(line)
+    for line in header:
+        for sep in separator:
+            key, mark, _ = line.partition(sep)
+            if mark and key.strip():
+                keys.add(key.strip())
+                break
+    return keys
+
+
+def _is_prior_agent_render(text: str, canonical_bodies: set[str]) -> bool:
+    """Return whether an existing agent file is this installer's own earlier render.
+
+    Rules:   Require both conditions, because either alone is unsafe. The body must still match a canonical body, so a user who edited the instructions keeps their file. The header must carry no key this installer does not generate, so a user who added `model:`, `reasoningEffort:`, `maxTurns:`, `mcpServers:`, `kind:`, `temperature:` or `max_turns:` keeps their customization. A header-only change is a release upgrading its own file, which is why a stale Grok `tools: shell_command` allowlist must not demand `--force`.
+    """
+    if _agent_header_keys(text) - _GENERATED_AGENT_KEYS:
+        return False
+    return _agent_body(text) in canonical_bodies
+
+
 def find_conflicts(
     plans: dict[str, HarnessPlan], chosen: tuple[str, ...], contract_dir: Path
 ) -> list[Path]:
     """Return existing files an install would overwrite with different content.
 
-    Rules:   Ownership follows the writer, not the path. A link-mode plan `_link`s its targets, so a symlink there is wiring this script owns and repoints. A copy-mode plan (`plan.copy`: fx user scope, every project scope) and the rendered outputs (`files`, `rules_dir`) are written as regular files and never symlinked, so any symlink at those targets is the user's own and must be refused unless --force. A regular file whose bytes already match the contract is not a conflict either, so a re-run stays quiet. Anything else is somebody's own file and overwriting it destroys their instructions. A real directory at a linked target is refused for the same reason.
+    Rules:   Ownership follows the writer, not the path. A link-mode plan `_link`s its targets, so a symlink there is wiring this script owns and repoints. A copy-mode plan (`plan.copy`: fx user scope, every project scope) and the rendered outputs (`files`, `rules_dir`) are written as regular files and never symlinked, so any symlink at those targets is the user's own and must be refused unless --force. A regular file whose bytes already match the contract is not a conflict either, so a re-run stays quiet. A rendered agent file that passes `_is_prior_agent_render` is our own earlier render under an older header, so a release that fixes a header upgrades in place instead of demanding --force; an edited body or an added header key is the user's own and stays refused. Anything else is somebody's own file and overwriting it destroys their instructions. A real directory at a linked target is refused for the same reason.
     """
     conflicts: list[Path] = []
+    canonical_bodies = {
+        _agent_body(path.read_text(encoding="utf-8"))
+        for path in (contract_dir / "agents").glob("*.md")
+    }
 
     def note(target: Path, expected: bytes, owned_link: bool) -> None:
         if target in conflicts:
@@ -387,6 +537,10 @@ def find_conflicts(
             if not _same_tree(target, source) and target not in conflicts:
                 conflicts.append(target)
         for target, text in plan.files.items():
+            if target.is_file() and not target.is_symlink():
+                existing = target.read_text(encoding="utf-8")
+                if existing == text or _is_prior_agent_render(existing, canonical_bodies):
+                    continue
             note(target, text.encode(), owned_link=False)
         if plan.rules_dir is not None:
             for name, text in render_grok_rules(contract_dir).items():
@@ -668,13 +822,17 @@ def _selected_plans(
 
 
 def _sync_mirrors(dry_run: bool) -> list[str]:
-    """Write or report the three skill mirrors.
+    """Write or report the skill mirrors and canonical agent references.
 
     Rules:   Report `unchanged` instead of rewriting equal bytes, and honor `--dry-run` so the report matches a real run. Return every line so `--check` can decide whether any mirror is stale.
     """
     actions: list[str] = []
     for path, action in sync_contract_mirror(CONTRACT_DIR, SKILL_DIR, dry_run):
         line = f"contract: {action} {path}"
+        print(line)
+        actions.append(line)
+    for path, action in sync_agent_references(AGENTS_DIR, TEAM_SKILL_DIR, dry_run):
+        line = f"agents: {action} {path}"
         print(line)
         actions.append(line)
     return actions
@@ -725,6 +883,13 @@ def _refuse_conflicts(
         "install: that file is not ours; re-run with --force to replace it",
         file=sys.stderr,
     )
+    if any(path.parent.name in _AGENT_DIRS for path in conflicts):
+        print(
+            "install: an agent file is yours once you edit its instructions or add a "
+            "frontmatter key; a different header over an unchanged body upgrades "
+            "without --force",
+            file=sys.stderr,
+        )
     return True
 
 

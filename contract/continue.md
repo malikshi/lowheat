@@ -1,5 +1,5 @@
 ---
-name: lowheat contract
+name: project contract
 alwaysApply: true
 ---
 

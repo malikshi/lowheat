@@ -3,11 +3,11 @@
 exports: class DocsTestCase
 used_by: none
 rules:   Assert structure and source-to-mirror equality without writing files. The contract must stay thin and under the 24,000-byte per-file rule cap, reference companions by name rather than importing them; every reference path the skill names must exist, the skill and contract must agree on precedence, gates, trailers, and the compliance record, the README companion prose must name every registered companion, the review companion must pin the upstream taxonomy and reviewer-fallback gates, and its model-panel naming must dispatch catalog-printed ids while banning no alias set.
-agent:   fx | unknown | 2026-11-24 | unknown | pinned README companion prose to the installer registry
 agent:   fx | unknown | 2026-11-24 | unknown | pinned upstream review taxonomy and reviewer-fallback gates
 agent:   gemini-4-carbon | google | 2026-11-25 | b221ee10-722e-4fa5-bcc3-ee4a6c26742f | pinned 24 KB rule cap, autonomous bootstrap/review rules, and RTK/semble/continue updates
 agent:   gemini-4-neon | google | 2026-11-26 | d7bcc136-70e7-4923-8114-ec7f030fb78d | replaced delete-comment and comment_budget checks with word-only codedna audit and full 24 KB cap assertions
 agent:   fx | unknown | 2026-11-26 | unknown | allowed catalog-printed bare aliases in the panel, kept the no-hard-coded-provider rule
+agent:   gemini-4-neon | google | 2026-11-27 | eec2bc8a-0dbb-4284-b7f1-f972f688df68 | covered 4 canonical subagents, read-only vs workspace-write access profiles, and 3 autonomous workflow skills
 """
 
 from __future__ import annotations
@@ -42,7 +42,7 @@ class DocsTestCase(unittest.TestCase):
             *(install.CONTRACT_DIR / name for name in install.COMPANIONS),
             install.CONTRACT_DIR / "continue.md",
             *sorted(install.AGENTS_DIR.glob("*.md")),
-            SKILL,
+            *(skill / "SKILL.md" for skill in install.SKILL_DIRS),
         )
         for path in paths:
             with self.subTest(path=path.name):
@@ -183,7 +183,6 @@ class DocsTestCase(unittest.TestCase):
             "Verification and observability",
             "Deduplicate by violated agreement and root cause",
             "subagent of the harness you are",
-            "no second",
             "installed `reviewer`",
             "must not inherit the builder's beliefs",
             "fresh session of the builder's",
@@ -233,18 +232,27 @@ class DocsTestCase(unittest.TestCase):
         review = (install.CONTRACT_DIR / "review.md").read_text(encoding="utf-8")
         contract = AGENTS.read_text(encoding="utf-8")
         names = {path.stem for path in install.AGENTS_DIR.glob("*.md")}
+        read_only = {"reviewer", "review-finder", "auditor"}
 
-        self.assertEqual({"reviewer", "review-finder"}, names)
+        self.assertEqual({"reviewer", "review-finder", "auditor", "builder"}, names)
         for path in install.AGENTS_DIR.glob("*.md"):
-            rendered = install.render_agent(path)
+            rendered = install.render_agent(path, "claude")
             header, body = rendered.split("---")[1], rendered.split("---", 2)[2]
             with self.subTest(agent=path.name):
                 self.assertIn(f"name: {path.stem}", header)
                 self.assertIn("description:", header)
-                self.assertIn("Read-only", body)
-                self.assertNotIn("Edit", header)
-        self.assertIn("`reviewer`", contract)
-        self.assertIn("`review-finder`", contract)
+                self.assertNotIn("access:", header)
+                if path.stem in read_only:
+                    self.assertIn("Read-only", body)
+                    self.assertNotIn("Edit", header)
+                else:
+                    self.assertIn("Edit", header)
+                    self.assertIn("Write", header)
+                    self.assertIn("git commit", body)
+                    self.assertIn("WRITES", body)
+                    self.assertIn("REASON:", body)
+        for role in ("`reviewer`", "`review-finder`", "`auditor`", "`builder`"):
+            self.assertIn(role, contract)
         self.assertIn("installed definition", contract)
         self.assertIn("review-finder", review)
         self.assertNotIn("headless", contract)
@@ -269,6 +277,42 @@ class DocsTestCase(unittest.TestCase):
         self.assertNotIn("this repository, `.agents/skills", contract)
         self.assertIn("installed beside this contract", contract)
 
+    def test_shipped_surfaces_name_no_installer_or_source_checkout(self) -> None:
+        root = install.CONTRACT_DIR.parent
+        shipped = [
+            *(install.CONTRACT_DIR / name for name in install.COMPANIONS),
+            *(sorted(install.AGENTS_DIR.glob("*.md"))),
+            *(skill / "SKILL.md" for skill in install.SKILL_DIRS),
+            install.CONTRACT_DIR / "AGENTS.md",
+        ]
+
+        for path in shipped:
+            text = path.read_text(encoding="utf-8")
+            with self.subTest(file=path.name):
+                self.assertNotIn("lowheat", text)
+                self.assertNotIn("install.py", text)
+                self.assertNotIn("contract/agents", text)
+                self.assertNotIn("sync_contract_mirror", text)
+                self.assertNotIn("--scope project --root", text)
+
+    def test_shipped_surfaces_do_not_name_specific_agent_clis(self) -> None:
+        shipped = [
+            *(install.CONTRACT_DIR / name for name in ("AGENTS.md", "loop.md", "review.md")),
+            *(skill / "SKILL.md" for skill in install.SKILL_DIRS),
+        ]
+
+        for path in shipped:
+            text = path.read_text(encoding="utf-8")
+            with self.subTest(file=path.name):
+                for phrase in (
+                    "external CLI",
+                    "second CLI",
+                    "shelling out",
+                    "another AI CLI",
+                    "another AI harness",
+                ):
+                    self.assertNotIn(phrase, text)
+
     def test_review_companion_pins_the_model_panel(self) -> None:
         review = (install.CONTRACT_DIR / "review.md").read_text(encoding="utf-8")
         contract = AGENTS.read_text(encoding="utf-8")
@@ -289,7 +333,7 @@ class DocsTestCase(unittest.TestCase):
         self.assertIn("Model panel", contract)
         self.assertIn("Model panel", skill)
         self.assertIn("either\nsubagent's body", contract)
-        self.assertIn("`review-finder` body plus", skill)
+        self.assertIn("`review-finder`, or `auditor` body plus", skill)
 
     def test_a_panel_prompt_carries_the_definition_body_for_both_agents(self) -> None:
         review = (install.CONTRACT_DIR / "review.md").read_text(encoding="utf-8")
@@ -329,7 +373,17 @@ class DocsTestCase(unittest.TestCase):
         claude = install.render_agent(source, "claude")
         self.assertIn("tools: Bash, Read, Grep, Glob", claude.split("---")[1])
         self.assertIn("mode: subagent", install.render_agent(source, "opencode"))
-        self.assertIn("readonly: true", install.render_agent(source, "grok").split("---")[1])
+        grok = install.render_agent(source, "grok").split("---")[1]
+        self.assertIn("  - bash", grok)
+        self.assertIn("disallowedTools:", grok)
+        self.assertIn("  - search_replace", grok)
+        self.assertNotIn("readonly: true", grok)
+        self.assertNotIn("shell_command", grok)
+        self.assertNotIn("write_file", grok)
+        factory = install.render_agent(source, "factory").split("---")[1]
+        self.assertIn("tools:\n  - Read\n  - LS\n  - Grep\n  - Glob\n  - Execute", factory)
+        self.assertNotIn("  - Edit", factory)
+        self.assertNotIn("  - Create", factory)
         self.assertIn(
             "  - run_shell_command", install.render_agent(source, "gemini").split("---")[1]
         )
@@ -338,16 +392,38 @@ class DocsTestCase(unittest.TestCase):
         self.assertIn('sandbox_mode = "read-only"', codex)
         self.assertIn("developer_instructions = '''", codex)
         self.assertEqual(
-            {"reviewer.toml", "review-finder.toml"},
+            {"reviewer.toml", "review-finder.toml", "auditor.toml", "builder.toml"},
             set(install.render_agents(install.SPEC_BY_NAME["codex"], install.AGENTS_DIR)),
         )
         self.assertEqual({}, install.render_agents(install.SPEC_BY_NAME["pi"], install.AGENTS_DIR))
+
+    def test_workspace_write_agent_renders_write_tools_per_harness(self) -> None:
+        source = install.AGENTS_DIR / "builder.md"
+
+        claude = install.render_agent(source, "claude").split("---")[1]
+        self.assertIn("tools: Bash, Read, Edit, Write, Grep, Glob", claude)
+        self.assertNotIn("access:", claude)
+        self.assertIn("edit: allow", install.render_agent(source, "opencode").split("---")[1])
+        grok = install.render_agent(source, "grok").split("---")[1]
+        self.assertNotIn("disallowedTools:", grok)
+        self.assertIn("  - bash", grok)
+        self.assertIn("  - search_replace", grok)
+        factory = install.render_agent(source, "factory").split("---")[1]
+        self.assertIn("tools:\n  - Read\n  - Edit\n  - Create\n  - Grep\n  - Glob\n  - Execute", factory)
+        commandcode = install.render_agent(source, "commandcode").split("---")[1]
+        self.assertIn("edit_file", commandcode)
+        gemini = install.render_agent(source, "gemini").split("---")[1]
+        self.assertIn("  - write_file", gemini)
+        self.assertIn("  - replace", gemini)
+        codex = install.render_agent(source, "codex")
+        self.assertIn('sandbox_mode = "workspace-write"', codex)
 
     def test_a_malformed_agent_file_is_refused(self) -> None:
         cases = {
             "no-block.md": "name: reviewer\n",
             "unclosed.md": "---\nname: reviewer\n",
             "nameless.md": "---\ndescription: no name here\n---\nbody\n",
+            "bad-access.md": "---\nname: builder\naccess: root\n---\nbody\n",
         }
 
         for filename, text in cases.items():
@@ -388,10 +464,16 @@ class DocsTestCase(unittest.TestCase):
     def test_every_rendered_agent_parses_in_its_own_format(self) -> None:
         import tomllib
 
+        expected_sandbox = {
+            "reviewer": "read-only",
+            "review-finder": "read-only",
+            "auditor": "read-only",
+            "builder": "workspace-write",
+        }
         for path in install.AGENTS_DIR.glob("*.md"):
             with self.subTest(agent=path.name):
                 codex = tomllib.loads(install.render_agent(path, "codex"))
-                self.assertEqual("read-only", codex["sandbox_mode"])
+                self.assertEqual(expected_sandbox[path.stem], codex["sandbox_mode"])
                 self.assertTrue(codex["developer_instructions"].strip())
                 header = install.render_agent(path, "claude").split("---")[1]
                 self.assertIn(f"name: {path.stem}", header)
@@ -506,9 +588,21 @@ class DocsTestCase(unittest.TestCase):
 
         for text in (contract, skill):
             self.assertIn("Do not end Turn 1", text)
-            self.assertIn("never block waiting for a human", text.lower())
             self.assertIn("author/coordinator", text)
         self.assertIn("Execute end-to-end without pausing", contract)
+        self.assertIn("Execute end-to-end without pausing", skill)
+
+    def test_session_bootstrap_is_two_steps(self) -> None:
+        contract = AGENTS.read_text(encoding="utf-8")
+        skill = SKILL.read_text(encoding="utf-8")
+        bootstrap = contract.split("### Session bootstrap", 1)[1].split("## Operating", 1)[0]
+
+        self.assertIn("1. **Load `agents-contract`.**", bootstrap)
+        self.assertIn("2. **State task size**", bootstrap)
+        self.assertNotIn("3. **", bootstrap)
+        for text in (contract, skill):
+            self.assertNotIn("Check installed surfaces", text)
+            self.assertNotIn("refresh check", text)
 
     def test_reviewer_resolves_base_without_empty_released_bug(self) -> None:
         review = (install.CONTRACT_DIR / "review.md").read_text(encoding="utf-8")
@@ -530,6 +624,43 @@ class DocsTestCase(unittest.TestCase):
         self.assertIn("0.7.3", semble)
         self.assertNotIn("and the companion files it names", cont)
         self.assertIn("only the companion files the current task needs", cont)
+
+    def test_autonomous_workflow_skills_ship_without_external_clis_or_repo_paths(self) -> None:
+        expected = ("agents-contract", "agent-teams", "ship-check", "session-continuity")
+        contract = AGENTS.read_text(encoding="utf-8")
+        loop = (install.CONTRACT_DIR / "loop.md").read_text(encoding="utf-8")
+
+        self.assertEqual(set(expected), {path.name for path in install.SKILL_DIRS})
+        for name in expected[1:]:
+            text = (install.SKILLS_DIR / name / "SKILL.md").read_text(encoding="utf-8")
+            with self.subTest(skill=name):
+                self.assertIn(f"name: {name}", text.split("---", 2)[1])
+                self.assertIn(f"`{name}`", contract)
+                self.assertIn(f"`{name}`", loop)
+                self.assertNotIn("contract/agents", text)
+                self.assertNotIn("codex exec", text)
+                self.assertNotIn("claude -p", text)
+        self.assertIn("Autonomous delegation (native subagents)", loop)
+        self.assertIn("phuryn/product-engineering", contract)
+        ship = (install.SKILLS_DIR / "ship-check" / "SKILL.md").read_text(encoding="utf-8")
+        for marker in (
+            "intended-vs-implemented",
+            "security-static",
+            "performance-static",
+            "release-gate",
+            "HEAD..HEAD",
+            "git diff HEAD --stat",
+        ):
+            self.assertIn(marker, ship)
+        auditor = (install.AGENTS_DIR / "auditor.md").read_text(encoding="utf-8")
+        self.assertIn("git diff HEAD --stat", auditor)
+        for source in sorted(install.AGENTS_DIR.glob("*.md")):
+            mirror = install.TEAM_SKILL_DIR / "references" / source.name
+            with self.subTest(agent_reference=source.name):
+                self.assertEqual(source.read_bytes(), mirror.read_bytes())
+        continuity = (install.SKILLS_DIR / "session-continuity" / "SKILL.md").read_text(encoding="utf-8")
+        for marker in ("RULES.md", "CodeDNA", "Handover Status:", "no separate tracked ledger"):
+            self.assertIn(marker, continuity)
 
 
 if __name__ == "__main__":

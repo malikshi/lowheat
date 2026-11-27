@@ -1,6 +1,6 @@
 # Agent Instructions
 
-Contract-Version: 2026-11-26.2
+Contract-Version: 2026-11-27.1
 
 Thin cross-agent operating core; companions load on demand only when needed.
 
@@ -34,11 +34,14 @@ table to route attention, not loading.
 | `loop.md` | running multi-unit or risky work | machine check, unit cards, retries, merge, undo gates |
 | `review.md` | reviewing code or clearing a change | agreement engine, refutation, isolated rounds, panel, triage |
 
-`reviewer` owns the ship verdict; `review-finder` hunts one flow during fan-out.
-Both install into the harness agent directory (no second CLI). Dispatch the
+`reviewer` owns the ship verdict; `review-finder` hunts one flow during fan-out;
+`auditor` runs spec-drift, static security/performance, and release-gate checks;
+`builder` (`workspace-write`) implements one bounded unit card inside `WRITES:`.
+All four run as harness-native subagents. Dispatch the
 installed definition, or the runtime/recorded fallback where no agent directory
 exists. For a Model panel, dispatch either
-subagent's body plus the same brief across models rather than pinning `model`.
+subagent's body (or `auditor`'s) plus the same brief across models rather than
+pinning `model`.
 
 ### Precedence
 
@@ -58,9 +61,7 @@ irreversible action.
 
 A copy lacking `Contract-Version` or showing a different one is stale. Format
 is `YYYY-MM-DD.N`; bump `N` for every change to any installed surface,
-companions included, refresh from canonical checkout, then act on disk. Check
-identical bytes via `python3 install.py --check` (`--scope project --root
-<path>` for project scope).
+companions included, then act on disk.
 
 ### Session bootstrap (mandatory)
 
@@ -73,16 +74,6 @@ Below system prompt and user request in Precedence, before any task tool call:
    (RTK-wrapped default; raw only for exact bytes, parseable output, streaming,
    or secrets, stating why). Do not end Turn 1 after stating these — proceed
    directly into The Work Loop.
-3. **Check installed surfaces** when contract/skill changed and checkout is
-   present: `python3 install.py --check --harness <name>` (use `/usr/bin/python3`
-   or `.venv/bin/python` if a `python3` shim on `PATH` fails). Refresh missing
-   or installer-owned links without `--force`; use `--force` only after
-   verifying a differing target is an older lowheat copy, never user-owned.
-   If user-scope config paths are read-only in a sandbox, sync repo mirrors via
-   `python3 -c 'import install; install.sync_contract_mirror(install.CONTRACT_DIR, install.SKILL_DIR)'`
-   and read canonical files from disk instead of requesting sandbox escalation.
-   Re-read updated files from disk in-session; never block waiting for a human
-   harness restart (note the refresh for future sessions in the final report).
 
 ## Operating Principles
 
@@ -170,9 +161,9 @@ Each step ends with a verify gate (unit mechanics in `loop.md`):
    commit or push.
 7. **Report, learn, record.** Stop on passing check, two rounds without new
    evidence, or budget cap. Report changed, checked, rejected, approvals
-   needed, and unverified. Capture learned rules in CodeDNA `rules:`, project
-   `RULES.md`, or lowheat contract itself. Commit with trailers only with
-   explicit approval.
+   needed, and unverified. Capture learned rules in CodeDNA `rules:`, a project
+   `RULES.md`, or the contract itself when contributing upstream. Commit with
+   trailers only with explicit approval.
 
 Fix root causes on failure; never work around or declare done.
 
@@ -204,7 +195,6 @@ Review:   independent verdict | not required (small or local, no STOP trigger) |
 Run the smallest proving check:
 
 - Docs/config: syntax, marker, or targeted grep.
-- Checkout surfaces: `python3 install.py --check --harness <name>`.
 - Python: `rtk pytest` (or raw `python3 -m pytest` / `unittest`).
 - Go: `rtk go build ./...` and `rtk go vet ./...`.
 - UI/user-facing: exercise observable behavior through the real interface.
@@ -357,6 +347,9 @@ Approve only with no CRITICAL/HIGH (security review also blocks HIGH).
 | Plugin / skill | Source | Purpose |
 |---|---|---|
 | `agents-contract` | installed beside this contract | Executable contract bootstrap; load at session start |
+| `agent-teams` | installed beside this contract | Autonomous native subagent delegation & Model Panel orchestration |
+| `ship-check` | installed beside this contract | Autonomous shipping pipeline (docs, tests, audits, remediation, release-gate) |
+| `session-continuity` | installed beside this contract | Autonomous handover, status discipline, and retro into `RULES.md`/CodeDNA |
 | `semble` | `https://github.com/MinishLab/semble` | MCP/CLI code search — top discovery rung |
 | `superpowers` | `https://github.com/obra/superpowers` | Workflow skills (TDD, debugging, planning, verification) |
 
@@ -372,4 +365,5 @@ Approve only with no CRITICAL/HIGH (security review also blocks HIGH).
 
 `rtk-ai/rtk`, `MinishLab/semble`, `JuliusBrussee/caveman`,
 `DietrichGebert/ponytail`, `Larens94/codedna`, `obra/superpowers`,
-`jbarbier/CLAUDE.md`, `multica-ai/andrej-karpathy-skills`, `affaan-m/ECC`.
+`jbarbier/CLAUDE.md`, `multica-ai/andrej-karpathy-skills`, `affaan-m/ECC`,
+`phuryn/product-engineering`.

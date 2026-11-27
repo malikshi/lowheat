@@ -204,8 +204,7 @@ halves of one flow produce reports nobody can compare.
 ## Independent review: the ship gate
 
 **Selection and isolation.** The reviewer is a subagent of the harness you are
-already running, no second CLI, no external process, no provider key. Dispatch
-along this ladder without asking the user:
+already running. Dispatch along this ladder without asking the user:
 
 1. Installed `reviewer` (and `review-finder` per flow on multi-flow subjects)
    where the harness loads an agent directory.
@@ -230,10 +229,13 @@ must not inherit the builder's beliefs. Dispatch it with no edit, write, or
 commit capability, memory off, project and user instructions off where the
 harness allows, and the brief below as its whole prompt. An installed `reviewer`
 enforces no edit tool; Codex adds a read-only sandbox, OpenCode and Kilo set
-`edit: deny`, Grok sets `readonly`. Shell for `git log`/`git diff` is unsandboxed
-elsewhere and Factory Droid has no tool field, so name which controls were
-enforced vs instruction-only. Give only the mechanical range and usage model,
-not suspected defects.
+`edit: deny`, Grok allows only its own read tool ids, and Factory Droid takes a
+`tools` category string or array. Grok fails open: a tool id it cannot map makes
+it keep the full toolset, so a header carrying another harness's ids silently
+re-arms `write_file`. Factory's `read-only` category omits `Execute`, so a
+reviewer that must run `git log`/`git diff` needs it listed. Shell is unsandboxed
+outside Codex, so name which controls were enforced vs instruction-only. Give
+only the mechanical range and usage model, not suspected defects.
 
 ### Model panel
 

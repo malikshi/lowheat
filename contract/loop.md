@@ -149,14 +149,14 @@ When a fix passes, write its cause in the right home:
 - a test or script when the rule can be enforced mechanically.
 
 The contract and companions are read-only in an installed project; write there
-only when contributing to lowheat itself. `RULES.md` is a current rulebook, not
-a ledger: one line per invariant with an owning path or test, no dates or
-attempts. Keep the rule in one home; a file may state its local consequence but
-must not repeat the global text. For example, `RULES.md` says "writes go through
-`repository/`"; a model file's `rules:` says "never import the DB driver." That
-is a local consequence, not a copy. Remove a line in the same commit that makes
-it false. Git remains the audit log; rejected attempts go in the final report and
-the `AI-Rejected:` trailer.
+only when contributing upstream to the contract source. `RULES.md` is a current
+rulebook, not a ledger: one line per invariant with an owning path or test, no
+dates or attempts. Keep the rule in one home; a file may state its local
+consequence but must not repeat the global text. For example, `RULES.md` says
+"writes go through `repository/`"; a model file's `rules:` says "never import
+the DB driver." That is a local consequence, not a copy. Remove a line in the
+same commit that makes it false. Git remains the audit log; rejected attempts go
+in the final report and the `AI-Rejected:` trailer.
 
 ## Step 7 — Stop and report (Work Loop 7)
 
@@ -175,6 +175,29 @@ Unverified: what remains, and what would settle it
 
 Do not claim `DONE` while the check is unrun, failing, or unverified. Carry the
 compliance record from `AGENTS.md` in the same report.
+
+## Autonomous delegation (native subagents)
+
+Multi-unit execution and verification run on the current harness's native
+subagents. Load `agent-teams` for full fan-out orchestration, `ship-check` for
+end-to-end shipping verification, and `session-continuity` for handover/retro.
+
+- **Build units (`builder`, `workspace-write`).** Dispatch one unit card per
+  `builder` on strictly disjoint `WRITES:` paths (single model per unit; use a
+  branch/worktree only for risky experiments). `builder` runs TDD and `CHECK`
+  autonomously inside `WRITES:`, caps at three hypotheses, and never commits or
+  pushes. Coordinator verifies write boundaries and runs merged integration
+  checks.
+- **Verification (`auditor`, `reviewer`, `review-finder`, `read-only`).**
+  Dispatch fresh, unshared contexts that never saw the build. Widen to a
+  3-model Model Panel on large, security-scoped, or release subjects using
+  unpinned definitions and byte-identical briefs.
+- **Fallback without an agent directory.** Where a harness exposes runtime
+  subagents without an agent directory (or in project scope), dispatch fresh
+  runtime workers carrying the role's instructions, access boundary, and brief.
+- **No mid-flow stalls.** Re-split blocked units and run bounded fix → re-verify
+  rounds (max 3) autonomously; stop only on passing checks, two rounds without
+  new evidence, budget cap, or an `AGENTS.md` hard gate.
 
 ## Anti-patterns
 

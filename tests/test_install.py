@@ -3,11 +3,11 @@
 exports: class ConflictGuardTestCase | class DryRunTestCase | class GrokRulesTestCase | class InstallerTestCase | class MirrorTestCase | class ProjectScopeTestCase
 used_by: none
 rules:   Load install.py by file path — the repo root is not a package. Every case runs against a temporary home or root so a test never rewrites real harness configs, and every emitted link must resolve to the contract source or the skill source. The contract is thin and names companions by filename, so the cases assert those files ship beside it and no `@` import is required. Directory comparisons ignore Python bytecode caches.
-agent:   fx | unknown | 2026-10-31 | unknown | added the bytecode-cache regression for the installer's copied-skill comparison
 agent:   fx | unknown | 2026-11-05 | unknown | covered force-directory replacement, path validation, project-only no-op, list/detect, and mirror dry-run
 agent:   fx | unknown | 2026-11-05 | unknown | covered --check clean/stale states and refresh of a stale copied skill
 agent:   gemini-4-carbon | google | 2026-11-24 | unknown | covered agy: both ~/.gemini/config rule names, its skills dir, and the project alias
 agent:   gemini-4-neon | google | 2026-11-26 | d7bcc136-70e7-4923-8114-ec7f030fb78d | updated multi-skill install test to use temporary skill fixtures after retiring delete-comment
+agent:   gemini-4-neon | google | 2026-11-27 | eec2bc8a-0dbb-4284-b7f1-f972f688df68 | verified all 4 canonical agents (RO/RW) and all 4 repo skills install across harnesses
 """
 
 from __future__ import annotations
@@ -181,20 +181,29 @@ class InstallerTestCase(unittest.TestCase):
     def test_user_scope_writes_review_agents_into_each_agent_dir(self) -> None:
         plans = install.plan_harnesses(self.home)
         cases = {
-            "claude": (".claude", "agents", "reviewer.md"),
-            "codex": (".codex", "agents", "reviewer.toml"),
-            "commandcode": (".commandcode", "agents", "reviewer.md"),
-            "grok": (".grok", "agents", "reviewer.md"),
-            "factory": (".factory", "droids", "reviewer.md"),
-            "opencode": (".config/opencode", "agents", "reviewer.md"),
-            "gemini": (".gemini", "agents", "reviewer.md"),
+            "claude": (".claude", "agents", ".md"),
+            "codex": (".codex", "agents", ".toml"),
+            "commandcode": (".commandcode", "agents", ".md"),
+            "grok": (".grok", "agents", ".md"),
+            "factory": (".factory", "droids", ".md"),
+            "opencode": (".config/opencode", "agents", ".md"),
+            "gemini": (".gemini", "agents", ".md"),
         }
 
-        for harness, (config, agent_dir, filename) in cases.items():
-            with self.subTest(harness=harness):
-                target = self.home / config / agent_dir / filename
-                self.assertIn(target, plans[harness].files)
-                self.assertIn("name", plans[harness].files[target])
+        for harness, (config, agent_dir, suffix) in cases.items():
+            for stem in ("reviewer", "review-finder", "auditor", "builder"):
+                with self.subTest(harness=harness, agent=stem):
+                    target = self.home / config / agent_dir / f"{stem}{suffix}"
+                    self.assertIn(target, plans[harness].files)
+                    self.assertIn("name", plans[harness].files[target])
+        self.assertIn(
+            "Edit, Write",
+            plans["claude"].files[self.home / ".claude" / "agents" / "builder.md"],
+        )
+        self.assertNotIn(
+            "Edit",
+            plans["claude"].files[self.home / ".claude" / "agents" / "auditor.md"],
+        )
         self.assertEqual({}, plans["pi"].files)
         self.assertEqual({}, plans["aider"].files)
 
@@ -225,10 +234,70 @@ class InstallerTestCase(unittest.TestCase):
             code = install.main(["--home", str(self.home), "--harness", "claude"])
         self.assertEqual(1, code)
         self.assertIn("refusing to overwrite", stderr.getvalue())
+        self.assertIn("upgrades without --force", stderr.getvalue())
         self.assertEqual("MY OWN AGENT\n", agent.read_text(encoding="utf-8"))
 
         install.main(["--home", str(self.home), "--harness", "claude", "--force"])
         self.assertIn("independent code reviewer", agent.read_text(encoding="utf-8"))
+
+    def test_a_prior_release_agent_render_upgrades_without_force(self) -> None:
+        current = install.render_agent(install.AGENTS_DIR / "reviewer.md", "grok")
+        body = current.split("---", 2)[2]
+        stale_header = (
+            "---\n"
+            "name: reviewer\n"
+            "description: Independent ship-gate review of a finished change.\n"
+            "readonly: true\n"
+            "tools: shell_command, read_file, grep, glob\n"
+            "---"
+        )
+        agent = self.home / ".grok" / "agents" / "reviewer.md"
+        agent.parent.mkdir(parents=True)
+        agent.write_text(stale_header + body, encoding="utf-8")
+
+        conflicts = install.find_conflicts(
+            install.plan_harnesses(self.home), ("grok",), install.CONTRACT_DIR
+        )
+
+        self.assertNotIn(agent, conflicts)
+        with contextlib.redirect_stdout(io.StringIO()):
+            code = install.main(["--home", str(self.home), "--harness", "grok"])
+        self.assertEqual(0, code)
+        self.assertIn("disallowedTools:", agent.read_text(encoding="utf-8"))
+
+    def test_an_agent_file_with_a_users_own_header_key_is_still_refused(self) -> None:
+        current = install.render_agent(install.AGENTS_DIR / "reviewer.md", "claude")
+        body = current.split("---", 2)[2]
+        custom = (
+            "---\n"
+            "name: reviewer\n"
+            "description: my tuned reviewer\n"
+            "model: claude-opus-4-8\n"
+            "tools: Read\n"
+            "---"
+        )
+        agent = self.home / ".claude" / "agents" / "reviewer.md"
+        agent.parent.mkdir(parents=True)
+        agent.write_text(custom + body, encoding="utf-8")
+
+        conflicts = install.find_conflicts(
+            install.plan_harnesses(self.home), ("claude",), install.CONTRACT_DIR
+        )
+
+        self.assertIn(agent, conflicts)
+
+    def test_an_agent_body_the_user_edited_is_still_refused(self) -> None:
+        current = install.render_agent(install.AGENTS_DIR / "reviewer.md", "claude")
+        edited = current.replace("You are an independent code reviewer.", "You are MY reviewer.")
+        agent = self.home / ".claude" / "agents" / "reviewer.md"
+        agent.parent.mkdir(parents=True)
+        agent.write_text(edited, encoding="utf-8")
+
+        conflicts = install.find_conflicts(
+            install.plan_harnesses(self.home), ("claude",), install.CONTRACT_DIR
+        )
+
+        self.assertIn(agent, conflicts)
 
     def test_stale_agent_bytes_are_reported_by_check(self) -> None:
         install.main(["--home", str(self.home), "--harness", "claude"])
@@ -247,6 +316,38 @@ class InstallerTestCase(unittest.TestCase):
 
         for plan in plans.values():
             self.assertEqual({}, plan.files, plan.harness)
+
+        user_plans = install.plan_harnesses(self.home)
+        for spec in install.SPECS:
+            plan = user_plans.get(spec.name)
+            if plan is None:
+                self.assertFalse(spec.global_install, spec.name)
+                continue
+            if not spec.agent_dir:
+                self.assertEqual({}, plan.files, spec.name)
+                continue
+            self.assertEqual(
+                {"auditor", "builder", "review-finder", "reviewer"},
+                {path.stem for path in plan.files},
+                spec.name,
+            )
+
+    def test_a_harness_without_an_agent_dir_still_ships_the_role_bodies(self) -> None:
+        with contextlib.redirect_stdout(io.StringIO()):
+            install.main(["--home", str(self.home)])
+
+        for name in ("pi", "cline", "agy", "fx"):
+            spec = install.SPEC_BY_NAME[name]
+            self.assertIsNone(spec.agent_dir, name)
+            references = (
+                self.home / spec.config_dir / (spec.skill_dir or "skills")
+                / "agent-teams" / "references"
+            )
+            with self.subTest(harness=name):
+                for source in sorted(install.AGENTS_DIR.glob("*.md")):
+                    target = references / source.name
+                    self.assertTrue(target.is_file(), target)
+                    self.assertEqual(source.read_bytes(), target.read_bytes())
 
     def test_a_users_symlink_at_a_written_target_is_refused_not_repointed(self) -> None:
         mine = self.home / "mine-reviewer.md"
@@ -567,27 +668,21 @@ class InstallerTestCase(unittest.TestCase):
 
     def test_every_repo_skill_is_installed_not_just_the_contract_skill(self) -> None:
         real_names = {skill.name for skill in install.SKILL_DIRS}
-        self.assertIn("agents-contract", real_names)
+        self.assertEqual(
+            {"agents-contract", "agent-teams", "ship-check", "session-continuity"},
+            real_names,
+        )
         self.assertNotIn("delete-comment", real_names)
 
-        skills_dir = self.home / "repo-skills"
-        for name in ("agents-contract", "extra-skill"):
-            skill = skills_dir / name
-            skill.mkdir(parents=True)
-            (skill / "SKILL.md").write_text(f"---\nname: {name}\n---\n", encoding="utf-8")
-
-        with (
-            mock.patch.object(install, "SKILLS_DIR", skills_dir),
-            mock.patch.object(install, "SKILL_DIR", skills_dir / "agents-contract"),
-        ):
-            found = install._skill_dirs()
-            self.assertEqual({"agents-contract", "extra-skill"}, {s.name for s in found})
-            with mock.patch.object(install, "SKILL_DIRS", found):
-                code = install.main(["--home", str(self.home), "--harness", "claude"])
-
+        code = install.main(["--home", str(self.home), "--harness", "claude"])
         self.assertEqual(0, code)
-        installed = {path.name for path in (self.home / ".claude" / "skills").iterdir()}
-        self.assertEqual({"agents-contract", "extra-skill"}, installed)
+        installed_claude = {path.name for path in (self.home / ".claude" / "skills").iterdir()}
+        self.assertEqual(real_names, installed_claude)
+
+        code_fx = install.main(["--home", str(self.home), "--harness", "fx"])
+        self.assertEqual(0, code_fx)
+        installed_fx = {path.name for path in (self.home / ".fx" / "skills").iterdir()}
+        self.assertEqual(real_names, installed_fx)
 
     def test_an_empty_skill_set_is_refused_instead_of_installing_nothing(self) -> None:
         stderr = io.StringIO()
@@ -600,11 +695,18 @@ class InstallerTestCase(unittest.TestCase):
         self.assertFalse((self.home / ".claude" / "skills").exists())
 
     def test_a_skill_directory_without_a_manifest_is_not_shipped(self) -> None:
-        webby = install.SKILLS_DIR / "no-manifest-skill"
+        skills_dir = self.home / "repo-skills"
+        contract_skill = skills_dir / "agents-contract"
+        contract_skill.mkdir(parents=True)
+        (contract_skill / "SKILL.md").write_text("---\nname: agents-contract\n---\n", encoding="utf-8")
+        webby = skills_dir / "no-manifest-skill"
         webby.mkdir()
-        self.addCleanup(webby.rmdir)
 
-        self.assertNotIn(webby, install._skill_dirs())
+        with (
+            mock.patch.object(install, "SKILLS_DIR", skills_dir),
+            mock.patch.object(install, "SKILL_DIR", contract_skill),
+        ):
+            self.assertNotIn(webby, install._skill_dirs())
 
     def test_apply_creates_links_that_resolve_to_the_contract(self) -> None:
         plan = install.plan_harnesses(self.home)["claude"]
@@ -698,6 +800,21 @@ class MirrorTestCase(unittest.TestCase):
         targets = install.sync_contract_mirror(install.CONTRACT_DIR, skill)
 
         self.assertTrue(all(action == "unchanged" for _, action in targets), targets)
+
+    def test_agent_references_mirror_every_canonical_agent_byte_identically(self) -> None:
+        team_skill = Path(tempfile.mkdtemp()) / "agent-teams"
+        team_skill.mkdir(parents=True)
+        self.addCleanup(lambda: __import__("shutil").rmtree(team_skill.parent, ignore_errors=True))
+
+        written = install.sync_agent_references(install.AGENTS_DIR, team_skill)
+        expected_names = sorted(p.name for p in install.AGENTS_DIR.glob("*.md"))
+        self.assertEqual(expected_names, [path.name for path, _ in written])
+        self.assertTrue(all(action == "wrote" for _, action in written), written)
+        for path, _ in written:
+            self.assertEqual((install.AGENTS_DIR / path.name).read_bytes(), path.read_bytes())
+
+        rerun = install.sync_agent_references(install.AGENTS_DIR, team_skill)
+        self.assertTrue(all(action == "unchanged" for _, action in rerun), rerun)
 
 
 class ProjectScopeTestCase(unittest.TestCase):
