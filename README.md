@@ -22,10 +22,10 @@ Minimal agent-operations bootstrap — a thin cross-agent contract in
 | `contract/agents/auditor.md` | Canonical repo/spec specialist (`read-only`) — `intended-vs-implemented`, `security-static`, `performance-static`, and `release-gate` checks; rendered per harness |
 | `contract/aider.conf.yml` | Aider config that reads the project `CONVENTIONS.md` alias |
 | `contract/continue.md` | Continue project rule that points at `AGENTS.md` and its companions |
-| `.agents/skills/agents-contract/SKILL.md` | Mandatory session-bootstrap skill encoding the AGENTS.md contract as executable steps |
-| `.agents/skills/agent-teams/SKILL.md` | Autonomous native subagent delegation & Model Panel orchestration replacing external AI CLIs |
-| `.agents/skills/ship-check/SKILL.md` | Autonomous shipping pipeline (docs, derived tests, static audits, bounded remediation, release-gate GO/NO-GO packet) |
-| `.agents/skills/session-continuity/SKILL.md` | Autonomous handover, in-flight status discipline, and retro into `RULES.md`/CodeDNA without tracked ledgers |
+| `.agents/skills/agents-contract/SKILL.md` | Mandatory session-bootstrap skill and orchestration router across companions, workflow skills, and canonical subagents |
+| `.agents/skills/agent-teams/SKILL.md` | Autonomous native subagent delegation, context firewall, mechanical `WRITES:` gates, and 3-model verification panels |
+| `.agents/skills/ship-check/SKILL.md` | Autonomous shipping pipeline with read-only vs write stage routing (docs, derived tests, static audits, bounded remediation, `GO`/`NO-GO` Ship Packet) |
+| `.agents/skills/session-continuity/SKILL.md` | Autonomous in-flight tracking, verified git resume, handover packets, and step-7 retro into `RULES.md`/CodeDNA without tracked ledgers |
 | `.agents/skills/agents-contract/references/contract.md` | Byte-identical mirror of `contract/AGENTS.md`, written by `install.py` (do not edit directly) |
 | `.agents/skills/agents-contract/references/codedna.md` | Byte-identical mirror of `contract/codedna.md`, written by `install.py` (do not edit directly) |
 | `.agents/skills/agents-contract/references/commands.md` | Byte-identical mirror of `contract/RTK.md`, written by `install.py` (do not edit directly) |
@@ -46,7 +46,7 @@ Minimal agent-operations bootstrap — a thin cross-agent contract in
 
 | Section | Covers |
 |---|---|
-| How to use this file | Task → section routing, companion table, precedence, session bootstrap, staleness check |
+| How to use this file | Task → section/skill/subagent router, companion table, canonical subagent dispatch, precedence, session bootstrap, staleness check |
 | Operating Principles | Task sizing, think before coding, smallest change, verify don't assume, context curation, confusion protocol, operations discipline |
 | The Work Loop | 7-step delivery loop, each ending with a verify gate, plus the required compliance record; unit mechanics in `loop.md` |
 | Engineering Standards | Definition of Done, Verification, Coding Style, CodeDNA summary, Testing Requirements, Security Guidelines |
@@ -73,7 +73,7 @@ renders each into the shape and access profile the harness loads:
 | Command Code | `~/.commandcode/agents/` | frontmatter tool ids (read-only vs `+ write_file, edit_file`) |
 | Grok | `~/.grok/agents/` | frontmatter YAML `tools:` (`bash, read_file, grep_search, list_dir` + `disallowedTools: [search_replace]` vs `+ search_replace`) |
 | OpenCode, Kilo | `~/.config/{opencode,kilo}/agents/` | `mode: subagent` plus permission block (`edit: deny` vs `edit: allow`) |
-| Factory Droid | `~/.factory/droids/` | frontmatter `tools:` array (`Read, LS, Grep, Glob` vs `+ Edit, Create`) |
+| Factory Droid | `~/.factory/droids/` | frontmatter `tools:` array (`Read, LS, Grep, Glob, Execute` vs `+ Edit, Create`) |
 | Gemini CLI | `~/.gemini/agents/` | YAML tool list (`run_shell_command, read_file` vs `+ write_file, replace`) |
 
 Read-only verification (`reviewer`, `review-finder`, and `auditor`) can be

@@ -1,22 +1,23 @@
 # Agent Instructions
 
-Contract-Version: 2026-11-27.1
+Contract-Version: 2026-11-27.2
 
-Thin cross-agent operating core; companions load on demand only when needed.
+Thin cross-agent operating core; companions and workflow skills load on demand.
 
 ## How to use this file
 
 Read Operating Principles and The Work Loop once; route detail via the tables:
 
-| When you are… | Read |
+| When you are… | Load / Dispatch |
 |---|---|
-| Starting any task | Session bootstrap, Operating Principles, The Work Loop |
-| Sizing or resolving conflict | Task sizing, Precedence |
+| Starting any task | Session bootstrap (`agents-contract`), Operating Principles, The Work Loop |
+| Sizing, scoping, or resolving conflict | Task sizing, Precedence, `ponytail.md` |
 | Running commands / locating code | Command Style (`RTK.md`, `semble.md`) |
-| Replying, committing, or reviewing | Communication Style (`caveman.md`), Git Workflow, Code Review (`review.md`) |
 | Writing or editing source | Coding Style, CodeDNA (`codedna.md`) |
 | Writing tests or touching boundaries | Testing Requirements, Security Guidelines |
-| Choosing scope or running units | `ponytail.md`, `loop.md` |
+| Orchestrating parallel units or panels | `loop.md`, `agent-teams` → `builder`, `auditor`, `reviewer`, `review-finder` |
+| Reviewing, committing, or shipping | Communication Style (`caveman.md`), Git Workflow, `review.md`, `ship-check` |
+| Tracking units, pausing/resuming, or retro | `session-continuity`, `loop.md` |
 | Unclear or blocked | Confusion protocol |
 
 A harness scanning a rules directory loads every companion at startup; use the
@@ -34,14 +35,26 @@ table to route attention, not loading.
 | `loop.md` | running multi-unit or risky work | machine check, unit cards, retries, merge, undo gates |
 | `review.md` | reviewing code or clearing a change | agreement engine, refutation, isolated rounds, panel, triage |
 
-`reviewer` owns the ship verdict; `review-finder` hunts one flow during fan-out;
-`auditor` runs spec-drift, static security/performance, and release-gate checks;
-`builder` (`workspace-write`) implements one bounded unit card inside `WRITES:`.
-All four run as harness-native subagents. Dispatch the
-installed definition, or the runtime/recorded fallback where no agent directory
-exists. For a Model panel, dispatch either
-subagent's body (or `auditor`'s) plus the same brief across models rather than
-pinning `model`.
+### Orchestration: skills & canonical subagents
+
+- **Workflow skills** (load on trigger): `agents-contract` (mandatory startup
+  gate and execution router), `agent-teams` (parallel `builder` fan-out,
+  context-firewalled verification, and Model panels), `ship-check` (end-to-end
+  docs, derived tests, audits, remediation, and `GO`/`NO-GO` Ship Packet), and
+  `session-continuity` (in-flight unit state, handover/resume without repo
+  ledgers, and step-7 retro).
+- **Canonical subagents** (native harness workers): `builder`
+  (`workspace-write` — implements one bounded unit card inside `WRITES:`),
+  `auditor` (`read-only` — spec-drift, static security/performance, and
+  `release-gate` checks), `reviewer` (`read-only` — owns the independent ship
+  verdict), and `review-finder` (`read-only` — hunts one complete flow during
+  fan-out).
+- **Dispatch & Model panel:** Dispatch the installed definition, or the
+  runtime/recorded fallback carrying the role body where no agent directory
+  exists or in project scope. Never share builder context with read-only
+  verifiers. For a Model panel, dispatch any read-only subagent's body
+  (`reviewer`, `review-finder`, or `auditor`) plus the same brief across models
+  rather than pinning `model`.
 
 ### Precedence
 
@@ -83,14 +96,18 @@ Adapts CLAUDE.md, Karpathy guidelines, and ECC rule packs.
 
 Execute end-to-end without pausing for plan approval, step confirmation,
 test/fix permission, or reversible implementation choices unless asked. Scale
-ceremony to the change and state the size once:
+ceremony and orchestration to the change and state the size once:
 
-- **small** — mechanical 1–2 file edit, no behavior change. Solo; check diff
-  boundary or targeted grep; no new test.
-- **medium** — localized behavior change or bug fix in one module. Solo by
-  default; run module tests; bug fixes ship a regression test.
+- **small** — mechanical 1–2 file edit, no behavior change. Solo inline (never
+  spawn subagents for ceremony); check diff boundary or targeted grep; no new
+  test.
+- **medium** — localized behavior change or bug fix in one module. Solo inline
+  by default; run module tests and ship a regression test for fixes; dispatch
+  independent `reviewer` on STOP triggers, shared branches, merges, or releases.
 - **large** — feature, cross-module/contract change, architecture, or UX. Plan
-  first; run full module test/eval suites; fan out only disjoint work.
+  unit cards first (`loop.md`); fan out ≥2 disjoint `WRITES:` units via
+  `agent-teams` (`builder`); run full suites; run independent `reviewer` /
+  `auditor` (or 3-model Model panel).
 
 When torn, pick smaller and say so; escalate immediately if scope grows.
 
@@ -129,7 +146,8 @@ unverified example. Report status honestly: `DONE`, `DONE_WITH_CONCERNS`,
 ### Context & operations discipline
 
 - Load only relevant sections, headers, source, tests, and examples; avoid the
-  last 20% of context on multi-file refactors.
+  last 20% of context on multi-file refactors (emit a `session-continuity`
+  handover before quality degrades).
 - **Confusion protocol:** for destructive, contradictory, production-impacting,
   or external-contract ambiguity that code cannot resolve, stop, name it, give
   2–3 options with trade-offs, and ask.
@@ -137,8 +155,8 @@ unverified example. Report status honestly: `DONE`, `DONE_WITH_CONCERNS`,
   human restart commands (never `sudo` restart unasked); never commit secrets,
   destructive commands, production mutations, force pushes, hook bypasses,
   binaries, or model weights without approval and rollback.
-- **Delegation:** wait for subagents, integrate results, and never end a turn
-  with spawned work still running.
+- **Delegation:** wait for subagents, verify write boundaries, integrate
+  results, and never end a turn with spawned work still running.
 
 ## The Work Loop
 
@@ -146,24 +164,29 @@ Each step ends with a verify gate (unit mechanics in `loop.md`):
 
 1. **Define the check.** State problem, *why*, and program-verifiable pass
    criteria (exit code, schema, diff boundary, or eval threshold).
-2. **Read first.** Read touched files, CodeDNA headers, and tests.
-3. **Plan smallest unit graph.** One job, input, output, check, failure state,
-   and write set per unit; parallelize only disjoint write sets.
-4. **Implement with TDD.** Edit, run fixed check, keep or revert (your edits
-   only; cap behavior units at 3 attempts before re-planning).
-5. **Merge, then review.** Compare with code; failed units return `UNIT`,
-   `VERDICT`, `REASON`, `EVIDENCE`, `SCOPE`. Self-review against Definition of
-   Done; shared branches, merges, releases, and STOP triggers get independent
-   review.
-6. **Prove & gate by undo cost.** Verify actual behavior and failure modes.
-   Cheap/contained → keep; reversible/wide → hard evidence + rollback path;
-   irreversible → stop for explicit approval. Passing checks never authorize
-   commit or push.
+2. **Read first.** Read touched files, CodeDNA headers (`codedna.md`), and
+   tests; locate code via the discovery ladder (`semble.md`).
+3. **Plan smallest unit graph.** Cut independent unit cards (`loop.md`: job,
+   input, output, check, failure, `WRITES:`); parallelize only disjoint write
+   sets via `agent-teams`, tracking multi-unit state via `session-continuity`.
+4. **Implement with TDD.** Execute inline or via `builder` (`workspace-write`):
+   edit inside `WRITES:`, run fixed check, keep or revert (your edits only; cap
+   behavior units at 3 attempts before re-planning).
+5. **Merge, then review.** Verify `WRITES:` boundaries and merged checks; failed
+   or out-of-scope units return `UNIT`, `VERDICT`, `REASON`, `EVIDENCE`,
+   `SCOPE`. Self-review against Definition of Done; shared branches, merges,
+   releases, and STOP triggers get fresh independent `reviewer` /
+   `review-finder` / `auditor` rounds (`review.md`).
+6. **Prove & gate by undo cost.** Verify actual behavior and failure modes (run
+   `ship-check` for full pre-merge/release readiness). Cheap/contained → keep;
+   reversible/wide → hard evidence + rollback path; irreversible → stop for
+   explicit approval. Passing checks never authorize commit or push.
 7. **Report, learn, record.** Stop on passing check, two rounds without new
    evidence, or budget cap. Report changed, checked, rejected, approvals
-   needed, and unverified. Capture learned rules in CodeDNA `rules:`, a project
-   `RULES.md`, or the contract itself when contributing upstream. Commit with
-   trailers only with explicit approval.
+   needed, and unverified; run `session-continuity` retro into CodeDNA `rules:`,
+   a project `RULES.md`, or the contract itself when contributing upstream, or
+   emit a handover packet when paused. Commit with trailers only with explicit
+   approval.
 
 Fix root causes on failure; never work around or declare done.
 

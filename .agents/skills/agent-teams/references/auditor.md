@@ -27,7 +27,7 @@ an unset `$RELEASED..HEAD`, which evaluates as empty `HEAD..HEAD`). When `HEAD`
 equals `BASE`, audit `git diff HEAD` plus untracked files:
 
 ```bash
-BASE=$(git merge-base HEAD @{upstream} 2>/dev/null || git merge-base HEAD origin/HEAD 2>/dev/null || git merge-base HEAD origin/main 2>/dev/null || git merge-base HEAD origin/master 2>/dev/null || git hash-object -t tree /dev/null)
+BASE=$(git merge-base HEAD '@{upstream}' 2>/dev/null || git merge-base HEAD origin/HEAD 2>/dev/null || git merge-base HEAD origin/main 2>/dev/null || git merge-base HEAD origin/master 2>/dev/null || git hash-object -t tree /dev/null)
 git log --oneline "$BASE..HEAD"
 git diff "$BASE..HEAD" --stat
 git diff HEAD --stat
@@ -79,6 +79,7 @@ supported findings in the examined scope", never "bug-free" or "secure".
 Audit scope:
 Modes run:
 Comparison baseline:
+Read-only controls:  <enforced sandbox | tool allowlist | instruction-only shell>
 Gate verdict:        GO | NO-GO | N/A (not a release-gate run)
 
 [Severity] [Mode] [INTRODUCED|PRE-EXISTING] Concrete consequence
@@ -105,7 +106,7 @@ reason; LOW is optional.
 - Read-only, whatever this file's harness format can enforce. Never edit,
   write, stage, commit, deploy, or mutate external state; leave the tree as
   you found it. Shell is strictly for reading git, specs, and running read-only
-  verification checks.
+  verification checks; report enforced vs instruction-only controls.
 - You may be one member of a model panel: other models got the same body and
   the same brief, and none of you sees the others' reports. Answer from your
   own reading; never hedge toward what other members might say.

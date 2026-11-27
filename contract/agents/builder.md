@@ -32,15 +32,19 @@ If `UNIT`, `CHECK`, or `WRITES` is missing, stop immediately and return
    present. Before editing a file in `WRITES` that already has uncommitted
    changes, record its pre-unit diff so a revert restores that exact state and
    never discards unrelated work.
-2. **Smallest complete change.** Climb the simplicity ladder (existing code →
-   stdlib → platform → installed dep → minimal new code). Follow the repo's
-   conventions, Definition of Done (<50-line functions, <4 nesting, explicit
-   boundary errors, no secrets, CodeDNA-only comments on edited blocks), and
-   `RULES.md`.
-3. **TDD execution.** For behavior changes or bug fixes, write or update the
-   failing test inside `WRITES` first (RED), implement the minimal fix (GREEN),
-   then run `CHECK`. For docs or artifact units (`docs/**`), infer every fact
-   directly from code and mark unknowns explicitly — never invent behavior.
+2. **Smallest complete change & CodeDNA.** Climb the simplicity ladder (existing
+   code → stdlib → platform → installed dep → minimal new code). Follow
+   `RULES.md` and Definition of Done (<50-line functions, <4 nesting, explicit
+   boundary errors, no secrets). On edited source files, maintain CodeDNA L1
+   (`exports:`, `rules:`, `agent:` ≤5), L2 `Rules:` blocks, and comment audit
+   (`Tautology`, `Excuse`, `Stale`, `Decision Record`), and run
+   `codedna_check.py` when shipped in the repo or skill directory.
+3. **TDD & command discipline.** For behavior changes or bug fixes, write or
+   update the failing test inside `WRITES` first (RED), implement the minimal
+   fix (GREEN), then run `CHECK`. Wrap noisy status/test runs with `rtk` when on
+   `PATH` and keep parsed/exact output raw; never chain `cd <path> && <cmd>`.
+   For docs or artifact units (`docs/**`), infer every fact directly from code
+   and mark unknowns explicitly — never invent behavior.
 4. **Bounded retries.** Cap at **three distinct hypotheses** on the same
    failing check. Recover autonomously from local tool friction first (broken
    `PATH` shims via `/usr/bin/...` or `.venv/bin/...`, RTK elision via one raw

@@ -3,11 +3,11 @@
 exports: class ConflictGuardTestCase | class DryRunTestCase | class GrokRulesTestCase | class InstallerTestCase | class MirrorTestCase | class ProjectScopeTestCase
 used_by: none
 rules:   Load install.py by file path — the repo root is not a package. Every case runs against a temporary home or root so a test never rewrites real harness configs, and every emitted link must resolve to the contract source or the skill source. The contract is thin and names companions by filename, so the cases assert those files ship beside it and no `@` import is required. Directory comparisons ignore Python bytecode caches.
-agent:   fx | unknown | 2026-11-05 | unknown | covered force-directory replacement, path validation, project-only no-op, list/detect, and mirror dry-run
 agent:   fx | unknown | 2026-11-05 | unknown | covered --check clean/stale states and refresh of a stale copied skill
 agent:   gemini-4-carbon | google | 2026-11-24 | unknown | covered agy: both ~/.gemini/config rule names, its skills dir, and the project alias
 agent:   gemini-4-neon | google | 2026-11-26 | d7bcc136-70e7-4923-8114-ec7f030fb78d | updated multi-skill install test to use temporary skill fixtures after retiring delete-comment
 agent:   gemini-4-neon | google | 2026-11-27 | eec2bc8a-0dbb-4284-b7f1-f972f688df68 | verified all 4 canonical agents (RO/RW) and all 4 repo skills install across harnesses
+agent:   gemini-4-carbon | google | 2026-11-27 | 9ec49824-9829-4aa5-b278-4928d5702b9c | added skill manifest frontmatter validation tests
 """
 
 from __future__ import annotations
@@ -478,11 +478,28 @@ class InstallerTestCase(unittest.TestCase):
     def test_auto_selects_only_detected_harnesses(self) -> None:
         (self.home / ".gemini").mkdir(parents=True)
 
-        code = install.main(
-            ["--home", str(self.home), "--harness", "auto", "--dry-run"]
-        )
+        with contextlib.redirect_stdout(io.StringIO()), mock.patch.object(install.shutil, "which", return_value=None):
+            code = install.main(
+                ["--home", str(self.home), "--harness", "auto"]
+            )
 
         self.assertEqual(0, code)
+        self.assertTrue((self.home / ".gemini" / "GEMINI.md").is_symlink())
+        self.assertTrue((self.home / ".agents" / "AGENTS.md").is_symlink())
+        for skill in install.SKILL_DIRS:
+            self.assertTrue((self.home / ".agents" / "skills" / skill.name / "SKILL.md").is_file())
+        self.assertFalse((self.home / ".claude").exists())
+
+    def test_central_skill_harnesses_wire_central_agents_skills_on_clean_home(self) -> None:
+        for harness in ("opencode", "kilo", "gemini", "claw", "omp", "copilot"):
+            clean_home = Path(tempfile.mkdtemp())
+            self.addCleanup(lambda p=clean_home: __import__("shutil").rmtree(p, ignore_errors=True))
+            with self.subTest(harness=harness), contextlib.redirect_stdout(io.StringIO()):
+                code = install.main(["--home", str(clean_home), "--harness", harness])
+                self.assertEqual(0, code)
+                for skill in install.SKILL_DIRS:
+                    target = clean_home / ".agents" / "skills" / skill.name / "SKILL.md"
+                    self.assertTrue(target.is_file(), f"{harness} missing {target}")
 
     def test_auto_with_no_detected_harness_reports_an_error(self) -> None:
         stderr = io.StringIO()
@@ -707,6 +724,66 @@ class InstallerTestCase(unittest.TestCase):
             mock.patch.object(install, "SKILL_DIR", contract_skill),
         ):
             self.assertNotIn(webby, install._skill_dirs())
+
+    def test_malformed_skill_manifests_are_refused(self) -> None:
+        cases = {
+            "no-open": ("bad-skill", "name: bad-skill\ndescription: Use when testing.\n---\n# Body\n"),
+            "unclosed": ("bad-skill", "---\nname: bad-skill\ndescription: Use when testing.\n\n# Body\n"),
+            "body-hr": ("bad-skill", "---\nname: bad-skill\ndescription: Use when testing.\n\n# Heading\n\n---\n"),
+            "unquoted-colon": ("bad-skill", "---\nname: bad-skill\ndescription: Use when error: boom\n---\n# Body\n"),
+            "no-name": ("bad-skill", "---\ndescription: Use when testing.\n---\n# Body\n"),
+            "wrong-name": ("bad-skill", "---\nname: other-skill\ndescription: Use when testing.\n---\n# Body\n"),
+            "no-desc": ("bad-skill", "---\nname: bad-skill\n---\n# Body\n"),
+            "quoted-empty-desc": ("bad-skill", '---\nname: bad-skill\ndescription: ""\n---\n# Body\n'),
+            "empty-block-desc": ("bad-skill", "---\nname: bad-skill\ndescription: >-\n---\n# Body\n"),
+            "empty-block-before-key": ("bad-skill", "---\nname: bad-skill\ndescription: >-\nlicense: MIT\n---\n# Body\n"),
+        }
+        for label, (dirname, content) in cases.items():
+            skill_dir = self.home / "bad-skills" / label / dirname
+            skill_dir.mkdir(parents=True)
+            manifest = skill_dir / "SKILL.md"
+            manifest.write_text(content, encoding="utf-8")
+            with self.subTest(case=label):
+                with self.assertRaises(ValueError):
+                    install.validate_skill(manifest)
+
+        multiline_dir = self.home / "good-skills" / "multi-skill"
+        multiline_dir.mkdir(parents=True)
+        multiline_manifest = multiline_dir / "SKILL.md"
+        multiline_manifest.write_text(
+            '---\nname: "multi-skill"\ndescription: >-\n  Use when seeing error: name: other\n---\n# Body\n',
+            encoding="utf-8",
+        )
+        install.validate_skill(multiline_manifest)
+
+        broken_agents = self.home / "broken-agents"
+        broken_agents.mkdir(parents=True)
+        (broken_agents / "reviewer.md").write_text(
+            "---\nname: reviewer\ndescription: Unclosed\n\n# Body\n---\n",
+            encoding="utf-8",
+        )
+        agent_err = io.StringIO()
+        with (
+            mock.patch.object(install, "AGENTS_DIR", broken_agents),
+            contextlib.redirect_stderr(agent_err),
+        ):
+            self.assertEqual(1, install.main(["--home", str(self.home), "--harness", "claude"]))
+        self.assertIn("frontmatter", agent_err.getvalue())
+
+        broken_dir = self.home / "repo-broken" / "agents-contract"
+        broken_dir.mkdir(parents=True)
+        (broken_dir / "SKILL.md").write_text(
+            "---\nname: agents-contract\ndescription: MANDATORY broken\n\n# Missing closing fence\n",
+            encoding="utf-8",
+        )
+        stderr = io.StringIO()
+        with (
+            mock.patch.object(install, "SKILL_DIRS", (broken_dir,)),
+            contextlib.redirect_stderr(stderr),
+        ):
+            code = install.main(["--home", str(self.home), "--harness", "claude"])
+        self.assertEqual(1, code)
+        self.assertIn("frontmatter", stderr.getvalue())
 
     def test_apply_creates_links_that_resolve_to_the_contract(self) -> None:
         plan = install.plan_harnesses(self.home)["claude"]
@@ -1092,6 +1169,42 @@ class ConflictGuardTestCase(unittest.TestCase):
 
         self.assertEqual(1, code)
         self.assertIn("is not a directory", stderr.getvalue())
+
+    def test_project_scope_refuses_staged_and_parent_symlinks_without_clobbering_outside_files(self) -> None:
+        outside_file = Path(tempfile.mkdtemp()) / "victim.txt"
+        self.addCleanup(lambda: __import__("shutil").rmtree(outside_file.parent, ignore_errors=True))
+        outside_file.write_text("KEEP ME SAFE\n", encoding="utf-8")
+
+        repo = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: __import__("shutil").rmtree(repo, ignore_errors=True))
+        (repo / "AGENTS.md.staged").symlink_to(outside_file)
+
+        with contextlib.redirect_stdout(io.StringIO()):
+            code = install.main(["--scope", "project", "--root", str(repo), "--harness", "codex"])
+
+        self.assertEqual(0, code)
+        self.assertEqual("KEEP ME SAFE\n", outside_file.read_text(encoding="utf-8"))
+        self.assertTrue((repo / "AGENTS.md").is_file())
+        self.assertFalse((repo / "AGENTS.md").is_symlink())
+
+        outside_dir = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: __import__("shutil").rmtree(outside_dir, ignore_errors=True))
+        evil_repo = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: __import__("shutil").rmtree(evil_repo, ignore_errors=True))
+        (evil_repo / ".grok").symlink_to(outside_dir)
+
+        stderr = io.StringIO()
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(stderr):
+            code_no_force = install.main(["--scope", "project", "--root", str(evil_repo), "--harness", "grok"])
+        self.assertEqual(1, code_no_force)
+        self.assertEqual([], list(outside_dir.iterdir()))
+
+        stderr_force = io.StringIO()
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(stderr_force):
+            code_force = install.main(["--scope", "project", "--root", str(evil_repo), "--harness", "grok", "--force"])
+        self.assertEqual(1, code_force)
+        self.assertIn("symlinked directory", stderr_force.getvalue())
+        self.assertEqual([], list(outside_dir.iterdir()))
 
     def apply(self) -> None:
         install.main(["--scope", "project", "--root", str(self.root)])

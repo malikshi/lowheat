@@ -3,11 +3,11 @@
 exports: class DocsTestCase
 used_by: none
 rules:   Assert structure and source-to-mirror equality without writing files. The contract must stay thin and under the 24,000-byte per-file rule cap, reference companions by name rather than importing them; every reference path the skill names must exist, the skill and contract must agree on precedence, gates, trailers, and the compliance record, the README companion prose must name every registered companion, the review companion must pin the upstream taxonomy and reviewer-fallback gates, and its model-panel naming must dispatch catalog-printed ids while banning no alias set.
-agent:   fx | unknown | 2026-11-24 | unknown | pinned upstream review taxonomy and reviewer-fallback gates
 agent:   gemini-4-carbon | google | 2026-11-25 | b221ee10-722e-4fa5-bcc3-ee4a6c26742f | pinned 24 KB rule cap, autonomous bootstrap/review rules, and RTK/semble/continue updates
 agent:   gemini-4-neon | google | 2026-11-26 | d7bcc136-70e7-4923-8114-ec7f030fb78d | replaced delete-comment and comment_budget checks with word-only codedna audit and full 24 KB cap assertions
 agent:   fx | unknown | 2026-11-26 | unknown | allowed catalog-printed bare aliases in the panel, kept the no-hard-coded-provider rule
 agent:   gemini-4-neon | google | 2026-11-27 | eec2bc8a-0dbb-4284-b7f1-f972f688df68 | covered 4 canonical subagents, read-only vs workspace-write access profiles, and 3 autonomous workflow skills
+agent:   gemini-4-carbon | google | 2026-11-27 | 9ec49824-9829-4aa5-b278-4928d5702b9c | pinned closed skill frontmatter, 4-layer orchestration routing, 3-agent model panel, and skill diet
 """
 
 from __future__ import annotations
@@ -89,6 +89,7 @@ class DocsTestCase(unittest.TestCase):
             "fresh three-attempt budget",
             "5 Merge, then review",
             "UNIT:",
+            "BLOCKED",
             "cost to undo",
             "project-owned `RULES.md`",
             "rulebook, not",
@@ -324,15 +325,16 @@ class DocsTestCase(unittest.TestCase):
             "Members never see each other",
             "A panel is one round, not three",
             "not by counting votes",
-            "A model that\nreturns nothing usable is a failed member",
-            "It\napplies to both subagents",
-            "every flow still gets every\nmodel",
+            "returns nothing usable is a failed member",
+            "read-only subagents",
+            "`auditor`",
+            "every flow still gets every",
         ):
             with self.subTest(marker=marker):
                 self.assertIn(marker, review)
         self.assertIn("Model panel", contract)
         self.assertIn("Model panel", skill)
-        self.assertIn("either\nsubagent's body", contract)
+        self.assertIn("read-only subagent's body", contract)
         self.assertIn("`review-finder`, or `auditor` body plus", skill)
 
     def test_a_panel_prompt_carries_the_definition_body_for_both_agents(self) -> None:
@@ -409,7 +411,7 @@ class DocsTestCase(unittest.TestCase):
         self.assertIn("  - bash", grok)
         self.assertIn("  - search_replace", grok)
         factory = install.render_agent(source, "factory").split("---")[1]
-        self.assertIn("tools:\n  - Read\n  - Edit\n  - Create\n  - Grep\n  - Glob\n  - Execute", factory)
+        self.assertIn("tools:\n  - Read\n  - LS\n  - Edit\n  - Create\n  - Grep\n  - Glob\n  - Execute", factory)
         commandcode = install.render_agent(source, "commandcode").split("---")[1]
         self.assertIn("edit_file", commandcode)
         gemini = install.render_agent(source, "gemini").split("---")[1]
@@ -661,6 +663,100 @@ class DocsTestCase(unittest.TestCase):
         continuity = (install.SKILLS_DIR / "session-continuity" / "SKILL.md").read_text(encoding="utf-8")
         for marker in ("RULES.md", "CodeDNA", "Handover Status:", "no separate tracked ledger"):
             self.assertIn(marker, continuity)
+
+    def test_every_skill_manifest_has_closed_frontmatter_and_sdo_triggers(self) -> None:
+        for skill_dir in install.SKILL_DIRS:
+            manifest = skill_dir / "SKILL.md"
+            text = manifest.read_text(encoding="utf-8")
+            with self.subTest(skill=skill_dir.name):
+                install.validate_skill(manifest)
+                self.assertTrue(text.startswith("---\n"))
+                parts = text.split("\n---\n", 1)
+                self.assertEqual(2, len(parts), f"{manifest.name} frontmatter is unclosed")
+                fields = {
+                    line.partition(":")[0].strip(): line.partition(":")[2].strip()
+                    for line in parts[0].splitlines()[1:]
+                    if ":" in line
+                }
+                self.assertEqual(skill_dir.name, fields.get("name"))
+                description = fields.get("description", "")
+                self.assertTrue(description)
+                self.assertLessEqual(len(description), 500)
+                if skill_dir.name == "agents-contract":
+                    self.assertTrue(description.startswith("MANDATORY"))
+                    self.assertIn("Use before", description)
+                else:
+                    self.assertTrue(description.startswith("Use when "), description)
+
+    def test_contract_routes_orchestration_in_routing_table_and_work_loop(self) -> None:
+        contract = AGENTS.read_text(encoding="utf-8")
+        how_to_use = contract.split("## How to use this file", 1)[1].split("## Operating Principles", 1)[0]
+        work_loop = contract.split("## The Work Loop", 1)[1].split("## Engineering Standards", 1)[0]
+
+        for name in ("`agent-teams`", "`ship-check`", "`session-continuity`", "`builder`", "`auditor`", "`reviewer`", "`review-finder`"):
+            with self.subTest(router_entry=name):
+                self.assertIn(name, how_to_use)
+        for name in ("`agent-teams`", "`ship-check`", "`session-continuity`", "`builder`", "`reviewer`"):
+            with self.subTest(loop_entry=name):
+                self.assertIn(name, work_loop)
+
+    def test_canonical_subagents_carry_explicit_access_and_control_reporting(self) -> None:
+        expected_access = {
+            "reviewer": "read-only",
+            "review-finder": "read-only",
+            "auditor": "read-only",
+            "builder": "workspace-write",
+        }
+        for name, access in expected_access.items():
+            text = (install.AGENTS_DIR / f"{name}.md").read_text(encoding="utf-8")
+            header, body = text.split("\n---\n", 1)
+            with self.subTest(agent=name):
+                self.assertIn(f"access: {access}", header)
+                if access == "read-only":
+                    self.assertIn("Read-only controls:", body)
+                    self.assertIn("INTRODUCED", body)
+                    self.assertIn("PRE-EXISTING", body)
+                else:
+                    self.assertIn("codedna_check.py", body)
+                    self.assertIn("CodeDNA", body)
+
+    def test_agents_contract_skill_stays_on_diet_and_routes_companions(self) -> None:
+        raw = SKILL.read_bytes()
+        text = raw.decode("utf-8")
+
+        self.assertLessEqual(len(raw), 12_500)
+        for target in ("references/contract.md", "references/codedna.md", "references/commands.md"):
+            self.assertIn(target, text)
+        for workflow in ("`agent-teams`", "`ship-check`", "`session-continuity`"):
+            self.assertIn(workflow, text)
+
+    def test_workflow_skills_cover_context_firewall_stage_gating_and_resume(self) -> None:
+        teams = (install.SKILLS_DIR / "agent-teams" / "SKILL.md").read_text(encoding="utf-8")
+        ship = (install.SKILLS_DIR / "ship-check" / "SKILL.md").read_text(encoding="utf-8")
+        continuity = (install.SKILLS_DIR / "session-continuity" / "SKILL.md").read_text(encoding="utf-8")
+
+        for role in ("`builder`", "`auditor`", "`reviewer`", "`review-finder`"):
+            self.assertIn(role, teams.split("Inline fallback contracts", 1)[1].split("## 2.", 1)[0])
+        self.assertIn("Context firewall", teams)
+        self.assertIn("git status --porcelain", teams)
+        self.assertIn("workspace-write", ship)
+        self.assertIn("read-only", ship)
+        self.assertIn("Resume", continuity)
+        self.assertIn("Rejected Attempts", continuity)
+
+    def test_install_module_functions_fit_line_cap_and_record_file_exemption(self) -> None:
+        import ast
+
+        source_path = ROOT / "install.py"
+        text = source_path.read_text(encoding="utf-8")
+        tree = ast.parse(text, filename=str(source_path))
+
+        self.assertIn("message:", text.split('"""', 2)[1])
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                span = (node.end_lineno or node.lineno) - node.lineno + 1
+                with self.subTest(function=node.name):
+                    self.assertLess(span, 50, f"{node.name} is {span} lines (>=50)")
 
 
 if __name__ == "__main__":

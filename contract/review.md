@@ -240,11 +240,12 @@ only the mechanical range and usage model, not suspected defects.
 ### Model panel
 
 A panel is the cheapest way to buy coverage of blind spots: the same brief and
-the same subject dispatched to several models at once, so their different tells
-surface on one subject instead of one model's view standing in for review. It
-applies to both subagents. On `reviewer` it widens the ship verdict on one
+subject dispatched to several models at once, so their different tells surface
+on one subject instead of one model's view standing in for review. It applies to
+all three read-only subagents: on `reviewer` it widens the ship verdict on one
 subject; on `review-finder` it widens each flow, so every flow still gets every
-model — a panel applied to some flows and not others is not a panel.
+model — a panel applied to some flows and not others is not a panel; on
+`auditor` it widens spec-drift, security, performance, or release-gate checks.
 
 **Naming the models.** Read model IDs from the harness catalog (the harness's
 model picker or its own `models` command).
@@ -271,16 +272,17 @@ string. If a member fails to launch, report it and how many ran. If the provider
 serves fewer than three ids, widen on what it serves rather than crossing
 endpoints, and state the panel size and every name dispatched.
 
-**Dispatch.** Keep `model` unpinned in `reviewer` and `review-finder` (pinning
-collapses the panel to one model). For a panel, dispatch three generic subagent
-calls in one turn. Each member's prompt is that agent's full
+**Dispatch.** Keep `model` unpinned in `reviewer`, `review-finder`, and
+`auditor` (pinning collapses the panel to one model). For a panel, dispatch
+three generic subagent calls in one turn. Each member's prompt is
+that agent's full
 definition body — read the installed file verbatim, or use this file's
 five-element method, report block and read-only rule when no file exists on disk
-— with the brief appended beneath it. For `reviewer`
-the brief is the five parts below; for `review-finder` it names the flow, the
-baseline and the dimension. Without the body a member lacks method and report
-shape; keep both parts byte-identical across members and flows so differences
-measure the model, not the prompt.
+— with the brief appended beneath it. For `reviewer` the brief is the five parts
+below; for `review-finder` it names the flow, the baseline and the dimension;
+for `auditor` it names the mode, scope/baseline, specs and usage model. Without
+the body a member lacks method and report shape; keep both parts byte-identical
+across members and flows so differences measure the model, not the prompt.
 
 **Independence.** Members never see each other's reports and never share a
 session, resume, or builder fork. Run all three in one turn, collect, then
@@ -312,7 +314,7 @@ rounds clear nothing. Run full applicable gates before final review, and rerun
 after fixes.
 
 **Subject.** Compute deterministically from git: resolve `RELEASED` first
-(explicit release tag/ref → `git merge-base HEAD @{upstream}` → `origin/HEAD` /
+(explicit release tag/ref → `git merge-base HEAD '@{upstream}'` → `origin/HEAD` /
 `origin/main` / `origin/master` merge-base). Never run an unset
 `$RELEASED..HEAD` (git parses `..HEAD` as empty `HEAD..HEAD`). Run
 `git log --oneline "$RELEASED..HEAD"`, `git diff "$RELEASED...HEAD" --stat`, and

@@ -74,8 +74,10 @@ WRITES:  the paths this unit may change
 For each unit: make one change, run its fixed check, keep it if it passes, revert
 it if it does not.
 
-- Keep the change inside the unit's write set. If it reaches another unit, stop
-  and fix the split.
+- Keep the change inside the unit's write set. If completing the unit requires
+  editing any path outside `WRITES:`, stop without partial edits and return
+  `VERDICT: BLOCKED` naming the missing paths so the coordinator re-scopes or
+  adds a prerequisite unit.
 - Revert only this unit's change; preserve user work and other units. When a
   file in `WRITES` already holds user edits, snapshot or diff its pre-unit state
   before editing so a revert restores that exact pre-unit state instead of
@@ -85,8 +87,8 @@ it if it does not.
   tool friction first (e.g., broken `PATH` shims via `/usr/bin/...` or
   `.venv/bin/...`, RTK elision via one raw rerun, and test isolation/mock
   checks) before counting a failed hypothesis. After the third failure, stop:
-  report `UNIT`, `VERDICT`, `REASON`, `EVIDENCE`, and the proposed new plan. Do
-  not retry the same hypothesis.
+  report `UNIT`, `VERDICT: FAIL`, `REASON`, `EVIDENCE`, and the proposed new
+  plan. Do not retry the same hypothesis.
 - Mechanical docs or formatting units normally need one pass. They also cap at
   three attempts; after three, report the plan wrong.
 - Record rejected attempts in the final report and in the `AI-Rejected:` commit
@@ -97,17 +99,19 @@ it if it does not.
 Merge and compare with scripts, not with model judgment. Spend reasoning only on
 steps that judge or decide.
 
-- Re-run the integration check after the merge, not just each unit's check.
+- Verify mechanically (`git status --porcelain -uall`, `git diff --name-only`)
+  that every completed unit stayed strictly inside its assigned `WRITES:`, then
+  re-run the integration check after the merge, not just each unit's check.
 - Never redo a unit that already passed.
-- Send a failed unit back with this exact shape:
+- Send a failed or scope-blocked unit back with this exact shape:
 
 ```text
 UNIT:    ...
-VERDICT: FAIL
-REASON:  the check that failed and why
+VERDICT: FAIL | BLOCKED
+REASON:  the check that failed or the required path outside WRITES
 EVIDENCE: command, exit code, output, or line reference
 SCOPE:   this unit's files only
-NEXT:    one concrete changed hypothesis, or a plan change
+NEXT:    one concrete changed hypothesis, or a unit-graph change
 ```
 
 - Keep passed units untouched. If the merge exposes a new dependency, add an
@@ -179,25 +183,22 @@ compliance record from `AGENTS.md` in the same report.
 ## Autonomous delegation (native subagents)
 
 Multi-unit execution and verification run on the current harness's native
-subagents. Load `agent-teams` for full fan-out orchestration, `ship-check` for
-end-to-end shipping verification, and `session-continuity` for handover/retro.
+subagents. Route orchestration across the sibling skills by lifecycle phase:
 
-- **Build units (`builder`, `workspace-write`).** Dispatch one unit card per
-  `builder` on strictly disjoint `WRITES:` paths (single model per unit; use a
-  branch/worktree only for risky experiments). `builder` runs TDD and `CHECK`
-  autonomously inside `WRITES:`, caps at three hypotheses, and never commits or
-  pushes. Coordinator verifies write boundaries and runs merged integration
-  checks.
-- **Verification (`auditor`, `reviewer`, `review-finder`, `read-only`).**
-  Dispatch fresh, unshared contexts that never saw the build. Widen to a
-  3-model Model Panel on large, security-scoped, or release subjects using
-  unpinned definitions and byte-identical briefs.
+| Situation | Skill / Role | Handoff rule |
+|---|---|---|
+| ≥2 independent units with disjoint `WRITES:` | `agent-teams` → `builder` (`workspace-write`) | One unit card per `builder` (single model per unit); use shared workspace when checks/caches are disjoint, or an isolated branch/worktree when concurrent checks touch shared build artifacts or test risky hypotheses |
+| Independent diff, flow, or spec/security/perf check | `agent-teams` → `reviewer`, `review-finder`, `auditor` (`read-only`) | Fresh unshared contexts that never saw the build; widen to a 3-model Model Panel on large, security-scoped, or release subjects |
+| Pre-merge or release readiness (`GO` / `NO-GO`) | `ship-check` → `builder` + `auditor` + `reviewer` | Runs docs, derived tests, parallel static audits + diff review, bounded remediation, and release-gate packet |
+| Multi-unit tracking, pause/cap handover, or step-7 retro | `session-continuity` | Tracks active units in native todo/scratch (never repo ledgers), resumes verified git state, and routes invariants to CodeDNA `rules:` or `RULES.md` |
+
 - **Fallback without an agent directory.** Where a harness exposes runtime
   subagents without an agent directory (or in project scope), dispatch fresh
   runtime workers carrying the role's instructions, access boundary, and brief.
-- **No mid-flow stalls.** Re-split blocked units and run bounded fix → re-verify
-  rounds (max 3) autonomously; stop only on passing checks, two rounds without
-  new evidence, budget cap, or an `AGENTS.md` hard gate.
+- **No mid-flow stalls.** Re-split `BLOCKED` units and run bounded fix →
+  re-verify rounds (max 3) autonomously; stop only on passing checks, two rounds
+  without new evidence, budget/context cap (emitting a `session-continuity`
+  handover), or an `AGENTS.md` hard gate.
 
 ## Anti-patterns
 

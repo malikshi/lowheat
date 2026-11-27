@@ -1,16 +1,17 @@
 """install.py — Put the contract in front of every harness that reads it.
 
-exports: AGENTS_DIR | HARNESSES | SPECS | HarnessPlan | HarnessSpec | SKILLS_DIR | SKILL_DIRS | TEAM_SKILL_DIR | detect | find_conflicts | main | plan_harnesses | plan_project | render_agent | render_agents | render_grok_rules | sync_agent_references | sync_contract_mirror
+exports: AGENTS_DIR | HARNESSES | SPECS | HarnessPlan | HarnessSpec | SKILLS_DIR | SKILL_DIRS | TEAM_SKILL_DIR | detect | find_conflicts | main | plan_harnesses | plan_project | render_agent | render_agents | render_grok_rules | sync_agent_references | sync_contract_mirror | validate_skill
 used_by: README.md → the install section
-used_by: tests/test_install.py → AGENTS_DIR, CONTRACT_DIR, HARNESSES, HOME_DIR, SKILL_DIR, SKILL_DIRS, HarnessPlan, apply_plan, detect, find_conflicts, main, plan_harnesses, plan_project, render_agent, render_agents, render_grok_rules, sync_contract_mirror [cascade]
-used_by: tests/test_docs.py → CONTRACT_DIR, SKILL_DIR, SKILLS_DIR, COMPANIONS, AGENTS_DIR [cascade]
+used_by: tests/test_install.py → AGENTS_DIR, CONTRACT_DIR, HARNESSES, HOME_DIR, SKILL_DIR, SKILL_DIRS, HarnessPlan, apply_plan, detect, find_conflicts, main, plan_harnesses, plan_project, render_agent, render_agents, render_grok_rules, sync_contract_mirror, validate_skill [cascade]
+used_by: tests/test_docs.py → CONTRACT_DIR, SKILL_DIR, SKILLS_DIR, COMPANIONS, AGENTS_DIR, validate_skill [cascade]
 related: contract/AGENTS.md is the source and contract/*.md are its companions.
-rules:   Emit per harness from SPECS, never hand-copy. Canonical subagents live in `contract/agents/*.md` as one markdown body with an optional `access:` frontmatter field (`read-only` default, or `workspace-write`); `agent_format` renders that body into each harness's subagent file shape (markdown frontmatter, Gemini tool list, opencode permission block, or Codex TOML), because a definition written for one harness does not load in another. Agents are written, never linked, since the bytes differ per harness, and they are a user-scope surface only: no project agent directory is assumed. A differing existing agent file is user-owned and refused unless --force. AGENTS.md is the thin core and names its companions by bare filename, so every harness receives the contract plus the companions beside it, or as standalone rules where the harness scans a rules directory. User scope symlinks unless a harness refuses links; fx gets regular files and a real skill copy. Project scope copies. Every skill under `.agents/skills` that holds a SKILL.md is installed, so a new repo skill becomes available to every harness without an installer edit; a harness with `skill_dir` receives all of them, and one that discovers the central `.agents/skills` leaves it unset. `global_files` and `project_files` map extra config files, such as Aider's `.aider.conf.yml`, to a contract source. A broken symlink contributes nothing, so verify every emitted path before reporting success. Never overwrite a file the user owns: a differing regular file or directory is refused unless --force, which replaces it outright. Directory comparisons and copies ignore Python bytecode caches, which tests recreate. User scope links a harness's several rule filenames at ONE target so a harness that dedups by realpath loads the contract once; project scope gets no alias for agy, whose 24,000-byte per-file rule cap and 20,000-token rules budget would otherwise be spent twice.
-agent:   unknown | nexrouter | 2026-11-21 | unknown | SKILL_DIRS replaces the one hardcoded skill so delete-comment reaches every harness
+rules:   Emit per harness from SPECS, never hand-copy. Canonical subagents live in `contract/agents/*.md` as one markdown body with an optional `access:` frontmatter field (`read-only` default, or `workspace-write`); `agent_format` renders that body into each harness's subagent file shape (markdown frontmatter, Gemini tool list, opencode permission block, or Codex TOML), because a definition written for one harness does not load in another. Agents are written, never linked, since the bytes differ per harness, and they are a user-scope surface only: no project agent directory is assumed. A differing existing agent file is user-owned and refused unless --force. AGENTS.md is the thin core and names its companions by bare filename, so every harness receives the contract plus the companions beside it, or as standalone rules where the harness scans a rules directory. User scope symlinks unless a harness refuses links; fx gets regular files and a real skill copy. Project scope copies, refuses symlinked parent directories inside `--root`, and writes through `mkstemp` (`O_EXCL`) so pre-planted `.staged` or directory symlinks never clobber files outside `--root`. Every skill under `.agents/skills` that holds a valid `SKILL.md` (closed YAML frontmatter, matching `name`, and non-empty `description`, enforced by `validate_skill`) is installed; harnesses with `central_skills` wire `~/.agents/skills/*`, and `--harness auto` includes the central `agents` fallback whenever at least one harness is detected. A broken symlink contributes nothing, so verify every emitted path before reporting success. Never overwrite a file the user owns: a differing regular file or directory is refused unless --force, which replaces it outright. Directory comparisons and copies ignore Python bytecode caches, which tests recreate. User scope links a harness's several rule filenames at ONE target so a harness that dedups by realpath loads the contract once; project scope gets no alias for agy, whose 24,000-byte per-file rule cap and 20,000-token rules budget would otherwise be spent twice.
 agent:   fx | unknown | 2026-11-23 | unknown | registered review.md as the seventh companion for every harness
 agent:   gemini-4-carbon | google | 2026-11-24 | unknown | dropped agy's project alias: two identical copies spend its 24 KB per-file rule cap twice, while user scope links both names at one target and dedups by realpath
 agent:   gemini-4-neon | google | 2026-11-26 | d7bcc136-70e7-4923-8114-ec7f030fb78d | updated stale 30 KB agy rule note after slimming AGENTS.md under 24,000 bytes
 agent:   gemini-4-neon | google | 2026-11-27 | eec2bc8a-0dbb-4284-b7f1-f972f688df68 | added read-only and workspace-write agent access profiles for builder and auditor rendering
+agent:   gemini-4-carbon | google | 2026-11-27 | 9ec49824-9829-4aa5-b278-4928d5702b9c | hardened strict YAML frontmatter validation, O_EXCL staging, project symlink-parent guards, and central .agents skill fallback
+message: Kept above the 800-line soft ceiling so the zero-dependency bootstrap installer runs as a single standalone script (`python3 install.py`) without an internal package split.
 """
 
 from __future__ import annotations
@@ -18,8 +19,10 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import sys
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -62,6 +65,7 @@ _AGENT_TOOLS = {
         "factory": [
             "tools:",
             "  - Read",
+            "  - LS",
             "  - Edit",
             "  - Create",
             "  - Grep",
@@ -88,10 +92,14 @@ _CODEX_SANDBOX = {
 }
 
 
+_KEY_RE = re.compile(r"^([A-Za-z0-9_-]+)\s*:(?:\s*(.*))?$")
+_BLOCK_MARKERS = frozenset({"|", "|-", "|+", ">", ">-", ">+"})
+
+
 def _skill_dirs() -> tuple[Path, ...]:
     """Return every shipped repo skill directory.
 
-    Rules:   A directory counts only with a `SKILL.md`; the contract skill must be present, because an empty result ships nothing and would degrade to a silent no-op. Read per call, not at import, so a test or a fresh checkout sees the real tree.
+    Rules:   A directory counts only with a `SKILL.md`; the contract skill must be present, because an empty result ships nothing and would degrade to a silent no-op. `SKILL_DIRS` caches the default tuple at import while tests may call `_skill_dirs()` against patched paths.
     """
     found = (
         tuple(path for path in sorted(SKILLS_DIR.iterdir()) if (path / "SKILL.md").is_file())
@@ -101,6 +109,74 @@ def _skill_dirs() -> tuple[Path, ...]:
     return found if SKILL_DIR in found else ()
 
 
+def _unquote_yaml_scalar(raw: str, source: str) -> str:
+    """Validate and unquote one single-line YAML frontmatter scalar.
+
+    Rules:   Matched double or single quotes unwrap cleanly; unquoted plain scalars must not contain `: ` or a trailing `:`, which YAML parsers reject as nested mappings.
+    """
+    if not raw:
+        return ""
+    if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in {'"', "'"}:
+        if raw[0] == '"':
+            try:
+                val = json.loads(raw)
+            except json.JSONDecodeError as error:
+                raise ValueError(f"{source} has invalid quoted string {raw!r}") from error
+            return val if isinstance(val, str) else str(val)
+        return raw[1:-1].replace("''", "'")
+    if raw[0] in {'"', "'"}:
+        raise ValueError(f"{source} has unmatched quote in {raw!r}")
+    if ": " in raw or raw.endswith(":"):
+        raise ValueError(f"{source} has unquoted colon in {raw!r}; quote the YAML value")
+    return raw
+
+
+def _parse_frontmatter(path: Path) -> tuple[dict[str, str], str]:
+    """Parse strict YAML frontmatter (`--- ... ---`) and return `(fields, body)`.
+
+    Rules:   Require an opening and closing `---` fence. Every line before the closing fence must be a top-level `key: value` entry or an indented continuation of a `|`/`>` block scalar — never Markdown headings or prose above a body horizontal rule.
+    """
+    lines = path.read_text(encoding="utf-8").splitlines()
+    if not lines or lines[0].strip() != "---":
+        raise ValueError(f"{path.name} has no frontmatter block")
+    fields: dict[str, str] = {}
+    idx = 1
+    while idx < len(lines):
+        line = lines[idx]
+        if line.strip() == "---" and not line[:1].isspace():
+            return fields, "\n".join(lines[idx + 1 :]).strip() + "\n"
+        match = _KEY_RE.match(line)
+        if not match:
+            raise ValueError(f"{path.name} frontmatter is not closed or invalid at line {idx + 1}")
+        key, raw = match.group(1), (match.group(2) or "").strip()
+        idx += 1
+        if raw in _BLOCK_MARKERS:
+            parts: list[str] = []
+            while idx < len(lines) and (not lines[idx].strip() or lines[idx][:1].isspace()):
+                if lines[idx].strip():
+                    parts.append(lines[idx].strip())
+                idx += 1
+            fields[key] = " ".join(parts)
+        else:
+            fields[key] = _unquote_yaml_scalar(raw, path.name)
+    raise ValueError(f"{path.name} frontmatter is not closed")
+
+
+def validate_skill(path: Path) -> None:
+    """Validate that a shipped SKILL.md has closed YAML frontmatter, matching name, and description.
+
+    Rules:   Every harness discovers skills by parsing `SKILL.md` YAML frontmatter; an unclosed fence or invalid YAML scalar silently hides the skill from discovery. Require valid frontmatter, `name` matching the parent directory name, and a non-empty `description`.
+    """
+    fields, _ = _parse_frontmatter(path)
+    name = fields.get("name", "")
+    if not name:
+        raise ValueError(f"{path} frontmatter has no name")
+    if name != path.parent.name:
+        raise ValueError(f"{path} name {name!r} does not match directory {path.parent.name!r}")
+    if not fields.get("description", ""):
+        raise ValueError(f"{path} frontmatter has no description")
+
+
 SKILL_DIRS = _skill_dirs()
 
 
@@ -108,7 +184,7 @@ SKILL_DIRS = _skill_dirs()
 class HarnessSpec:
     """One harness's installation surface.
 
-    Rules:   `memory` names the files the harness reads as global instructions; each resolves to AGENTS.md. `global_base` overrides the directory those files land in (Jcode uses the home directory). `companions` is `beside` when the harness reads sibling files, or `rules` when it scans a directory of standalone rule documents. `project_alias` adds a project-root filename for a harness that does not read AGENTS.md. `project_rules_dir` writes the companions as standalone files under that directory. `global_files` and `project_files` map extra config files to a file under `contract/`. `skill_dir` is unset for harnesses that discover the central `.agents/skills` or read no skills. `agent_dir` is the subagent directory, unset when the harness has none, and `agent_format` names the file shape that directory loads. `copy_global` writes real files because fx refuses symlinked instructions; `copy_skill` recursively copies the skill because fx refuses linked skill directories. `global_install` is false for project-only harnesses whose global memory is UI-managed.
+    Rules:   `memory` names the files the harness reads as global instructions; each resolves to AGENTS.md. `global_base` overrides the directory those files land in (Jcode uses the home directory). `companions` is `beside` when the harness reads sibling files, or `rules` when it scans a directory of standalone rule documents. `project_alias` adds a project-root filename for a harness that does not read AGENTS.md. `project_rules_dir` writes the companions as standalone files under that directory. `global_files` and `project_files` map extra config files to a file under `contract/`. `skill_dir` is unset for harnesses that discover central `.agents/skills` (`central_skills=True`) or read no skills. `agent_dir` is the subagent directory, unset when the harness has none, and `agent_format` names the file shape that directory loads. `copy_global` writes real files because fx refuses symlinked instructions; `copy_skill` recursively copies the skill because fx refuses linked skill directories. `global_install` is false for project-only harnesses whose global memory is UI-managed.
     """
 
     name: str
@@ -116,6 +192,7 @@ class HarnessSpec:
     config_dir: str
     memory: tuple[str, ...]
     skill_dir: str | None = "skills"
+    central_skills: bool = False
     companions: str = "beside"
     project_alias: str | None = None
     project_rules_dir: str | None = None
@@ -135,13 +212,13 @@ SPECS = (
     HarnessSpec("codex", ("codex",), ".codex", ("AGENTS.md",), agent_dir="agents", agent_format="codex"),
     HarnessSpec("commandcode", ("commandcode", "command-code"), ".commandcode", ("AGENTS.md",), agent_dir="agents", agent_format="commandcode"),
     HarnessSpec("grok", ("grok",), ".grok", ("AGENTS.md",), companions="rules", project_rules_dir=".grok/rules", agent_dir="agents", agent_format="grok"),
-    HarnessSpec("opencode", ("opencode",), ".config/opencode", ("AGENTS.md",), skill_dir=None, agent_dir="agents", agent_format="opencode"),
+    HarnessSpec("opencode", ("opencode",), ".config/opencode", ("AGENTS.md",), skill_dir=None, central_skills=True, agent_dir="agents", agent_format="opencode"),
     HarnessSpec("factory", ("droid",), ".factory", ("AGENTS.md",), agent_dir="droids", agent_format="factory"),
-    HarnessSpec("kilo", ("kilo", "kilocode"), ".config/kilo", ("AGENTS.md",), skill_dir=None, agent_dir="agents", agent_format="opencode"),
+    HarnessSpec("kilo", ("kilo", "kilocode"), ".config/kilo", ("AGENTS.md",), skill_dir=None, central_skills=True, agent_dir="agents", agent_format="opencode"),
     HarnessSpec("pi", ("pi",), ".pi/agent", ("AGENTS.md",)),
     HarnessSpec("cline", ("cline",), ".agents", ("AGENTS.md",)),
     HarnessSpec("agents", (), ".agents", ("AGENTS.md",), tier="agents"),
-    HarnessSpec("gemini", ("gemini",), ".gemini", ("GEMINI.md",), skill_dir=None, project_alias="GEMINI.md", agent_dir="agents", agent_format="gemini", tier="agents"),
+    HarnessSpec("gemini", ("gemini",), ".gemini", ("GEMINI.md",), skill_dir=None, central_skills=True, project_alias="GEMINI.md", agent_dir="agents", agent_format="gemini", tier="agents"),
     HarnessSpec("agy", ("agy",), ".gemini/config", ("AGENTS.md", "GEMINI.md"), tier="agents"),
     HarnessSpec("crush", ("crush",), ".config/crush", ("CRUSH.md",), skill_dir=None, project_alias="CRUSH.md", tier="agents"),
     HarnessSpec("cursor", ("cursor",), ".cursor", (), skill_dir=None, global_install=False, tier="agents"),
@@ -150,13 +227,13 @@ SPECS = (
     HarnessSpec("qwen", ("qwen", "qwen-code"), ".qwen", ("QWEN.md",), skill_dir=None, project_alias="QWEN.md", tier="alias"),
     HarnessSpec("fx", ("fx",), ".fx", ("AGENTS.md",), copy_global=True, copy_skill=True, tier="agents"),
     HarnessSpec("hermes", ("hermes",), ".hermes", (), skill_dir="skills", tier="agents"),
-    HarnessSpec("claw", ("openclaw", "claw"), ".openclaw", ("AGENTS.md",), skill_dir=None, global_base=".openclaw/workspace", tier="agents"),
+    HarnessSpec("claw", ("openclaw", "claw"), ".openclaw", ("AGENTS.md",), skill_dir=None, central_skills=True, global_base=".openclaw/workspace", tier="agents"),
     HarnessSpec("jcode", ("jcode",), ".jcode", ("AGENTS.md",), skill_dir="skills", global_base="", tier="agents"),
-    HarnessSpec("omp", ("omp",), ".omp/agent", ("AGENTS.md",), skill_dir=None, tier="agents"),
+    HarnessSpec("omp", ("omp",), ".omp/agent", ("AGENTS.md",), skill_dir=None, central_skills=True, tier="agents"),
     HarnessSpec("forge", ("forge",), "forge", ("AGENTS.md",), skill_dir="skills", tier="agents"),
     HarnessSpec("smelt", ("smelt",), ".config/smelt", ("AGENTS.md",), skill_dir="skills", tier="agents"),
     HarnessSpec("codewhale", ("codewhale", "codew"), ".codewhale", (), skill_dir="skills", tier="agents"),
-    HarnessSpec("copilot", ("copilot",), ".copilot", (), skill_dir=None, global_files=((".copilot/copilot-instructions.md", "AGENTS.md"),), tier="agents"),
+    HarnessSpec("copilot", ("copilot",), ".copilot", (), skill_dir=None, central_skills=True, global_files=((".copilot/copilot-instructions.md", "AGENTS.md"),), tier="agents"),
 )
 
 HARNESSES = tuple(spec.name for spec in SPECS)
@@ -169,7 +246,7 @@ _AGENT_DIRS = frozenset(spec.agent_dir for spec in SPECS if spec.agent_dir)
 class HarnessPlan:
     """One harness's install shape and the paths it needs.
 
-    Rules:   `links` maps a path to create to the contract or skill source. `rules_dir` names a directory whose companion files are written whole because that harness scans it. `files` holds rendered text with no single source file, such as a subagent definition whose shape differs per harness. `copy` writes contents instead of a symlink, required for project scope where a link into the installer's checkout is dead on another clone.
+    Rules:   `links` maps a path to create to the contract or skill source. `rules_dir` names a directory whose companion files are written whole because that harness scans it. `files` holds rendered text with no single source file, such as a subagent definition whose shape differs per harness. `copy` writes contents instead of a symlink, required for project scope where a link into the installer's checkout is dead on another clone. `boundary` confines directory traversal in project scope so symlinked subdirectories never escape `--root`.
     """
 
     harness: str
@@ -178,6 +255,7 @@ class HarnessPlan:
     copy: bool = False
     dirs: dict[Path, Path] = field(default_factory=dict)
     files: dict[Path, str] = field(default_factory=dict)
+    boundary: Path | None = None
 
 
 def detect(spec: HarnessSpec, home: Path) -> bool:
@@ -191,19 +269,9 @@ def detect(spec: HarnessSpec, home: Path) -> bool:
 def render_agent(path: Path, agent_format: str = "plain") -> str:
     """Render one canonical agent file into a harness subagent definition.
 
-    Rules:   The canonical file is markdown with a `---` block of `key: value` lines holding `name`, `description`, and optional `access` (`read-only` default, or `workspace-write`), and its body is kept verbatim so every rendered shape carries identical instruction text. Refuse an unclosed block, a missing name, an unknown access profile, or a body that cannot sit inside a TOML multi-line literal, rather than shipping a definition the harness cannot parse. Never forward `access` into harness frontmatter; translate it into each harness's tool list, permission block, or Codex `sandbox_mode`. Read-only definitions grant no edit or write tool; Codex enforces that with a sandbox and Grok by allowlist, which fails open on an unmappable id, so Grok must receive its own names. Factory takes a category string or an array, never a comma-separated string, and its `read-only` category omits `Execute`, so the array lists the read tools plus `Execute` for `git diff`. Elsewhere the definition's own instruction is the control and a round names that rather than claiming an enforcement the format does not provide. Workspace-write definitions grant file edit/write tools for bounded unit builders while relying on the agent body to forbid git history mutations.
+    Rules:   The canonical file is markdown with a strict YAML `---` block holding `name`, `description`, and optional `access` (`read-only` default, or `workspace-write`), and its body is kept verbatim so every rendered shape carries identical instruction text. Refuse malformed frontmatter, a missing name, an unknown access profile, or a body that cannot sit inside a TOML multi-line literal. Never forward `access` into harness frontmatter; translate it into each harness's tool list, permission block, or Codex `sandbox_mode`. Quote YAML `description` when colons or leading quotes would break YAML parsing.
     """
-    lines = path.read_text(encoding="utf-8").splitlines()
-    if not lines or lines[0].strip() != "---":
-        raise ValueError(f"{path.name} has no frontmatter block")
-    try:
-        end = lines.index("---", 1)
-    except ValueError as error:
-        raise ValueError(f"{path.name} frontmatter is not closed") from error
-    fields: dict[str, str] = {}
-    for line in lines[1:end]:
-        key, _, value = line.partition(":")
-        fields[key.strip()] = value.strip()
+    fields, body = _parse_frontmatter(path)
     name = fields.get("name")
     if not name:
         raise ValueError(f"{path.name} frontmatter has no name")
@@ -211,7 +279,6 @@ def render_agent(path: Path, agent_format: str = "plain") -> str:
     if access not in _AGENT_TOOLS:
         raise ValueError(f"{path.name} has unknown access profile {access!r}")
     description = fields.get("description", "")
-    body = "\n".join(lines[end + 1 :]).strip() + "\n"
     if agent_format == "codex":
         if "'''" in body or body.rstrip("\n").endswith("'"):
             raise ValueError(f"{path.name} body cannot be embedded in a TOML string")
@@ -223,7 +290,12 @@ def render_agent(path: Path, agent_format: str = "plain") -> str:
             f"{body}"
             "'''\n"
         )
-    header = ["---", f"name: {name}", f"description: {description}"]
+    yaml_desc = (
+        json.dumps(description)
+        if (": " in description or description.endswith(":") or description[:1] in {'"', "'"})
+        else description
+    )
+    header = ["---", f"name: {name}", f"description: {yaml_desc}"]
     tools = _AGENT_TOOLS[access]
     header.extend(tools.get(agent_format, tools["plain"]))
     return "\n".join([*header, "---"]) + "\n\n" + body
@@ -329,6 +401,9 @@ def plan_harnesses(home: Path) -> dict[str, HarnessPlan]:
                     dirs[target] = skill
                 else:
                     links[target] = skill
+        elif spec.central_skills:
+            for skill in SKILL_DIRS:
+                links[home / ".agents" / "skills" / skill.name] = skill
         for target, source in spec.global_files:
             links[home / target] = CONTRACT_DIR / source
         files = {}
@@ -359,7 +434,7 @@ def plan_project(root: Path) -> dict[str, HarnessPlan]:
         for target, source in spec.project_files:
             links[root / target] = CONTRACT_DIR / source
         rules_dir = root / spec.project_rules_dir if spec.project_rules_dir else None
-        plans[spec.name] = HarnessPlan(spec.name, links, rules_dir, copy=True)
+        plans[spec.name] = HarnessPlan(spec.name, links, rules_dir, copy=True, boundary=root)
     return plans
 
 
@@ -486,104 +561,171 @@ def _is_prior_agent_render(text: str, canonical_bodies: set[str]) -> bool:
     return _agent_body(text) in canonical_bodies
 
 
+def _symlink_parent(target: Path, boundary: Path | None) -> Path | None:
+    """Return the first symlinked parent directory between boundary and target, if any.
+
+    Rules:   Walk relative components strictly inside `boundary` so OS-level symlinks above `--root` (such as `/tmp -> /private/tmp`) are ignored while symlinked subdirectories inside an untrusted repository (`.grok -> /victim`) are caught.
+    """
+    if boundary is None:
+        return None
+    try:
+        parts = target.parent.relative_to(boundary).parts
+    except ValueError:
+        return None
+    current = boundary
+    for part in parts:
+        current = current / part
+        if current.is_symlink():
+            return current
+    return None
+
+
+def _guard_parent(target: Path, boundary: Path | None) -> None:
+    """Raise when writing target would traverse a symlinked parent inside boundary.
+
+    Rules:   Even `--force` must never follow a symlinked directory inside `--root` to write or delete files outside the project root.
+    """
+    sym = _symlink_parent(target, boundary)
+    if sym is not None:
+        raise OSError(f"refusing to traverse symlinked directory {sym} inside {boundary}")
+
+
+def _note_file_conflict(
+    target: Path, expected: bytes, owned_link: bool, boundary: Path | None, conflicts: list[Path]
+) -> None:
+    """Append target or its symlinked parent to conflicts when writing would clobber user state.
+
+    Rules:   Check symlinked parents inside `boundary` first so pre-planted directory symlinks under `--root` are refused. Symlinks at `target` are allowed only when `owned_link` is true; differing regular files and non-file nodes are conflicts.
+    """
+    sym = _symlink_parent(target, boundary)
+    if sym is not None:
+        if sym not in conflicts:
+            conflicts.append(sym)
+        return
+    if target in conflicts:
+        return
+    if target.is_symlink():
+        if not owned_link:
+            conflicts.append(target)
+        return
+    if target.is_file():
+        if target.read_bytes() != expected:
+            conflicts.append(target)
+    elif target.exists():
+        conflicts.append(target)
+
+
+def _collect_plan_conflicts(
+    plan: HarnessPlan, contract_dir: Path, canonical_bodies: set[str], conflicts: list[Path]
+) -> None:
+    """Record every conflicting path in one HarnessPlan.
+
+    Rules:   Preserve prior-release agent renders whose body matches a canonical agent and whose header carries only generated keys; refuse user-edited bodies, extra header keys, differing files, foreign symlinks, and symlinked project subdirectories.
+    """
+    owned_link = not plan.copy
+    for target, source in plan.links.items():
+        if source.is_dir():
+            sym = _symlink_parent(target, plan.boundary)
+            if sym is not None and sym not in conflicts:
+                conflicts.append(sym)
+            elif target not in conflicts and (target.exists() or target.is_symlink()):
+                if not (target.is_symlink() and owned_link):
+                    conflicts.append(target)
+        else:
+            _note_file_conflict(target, source.read_bytes(), owned_link, plan.boundary, conflicts)
+    for target, source in plan.dirs.items():
+        sym = _symlink_parent(target, plan.boundary)
+        if sym is not None and sym not in conflicts:
+            conflicts.append(sym)
+        elif (target.exists() or target.is_symlink()) and not (target.is_symlink() and owned_link):
+            if not _same_tree(target, source) and target not in conflicts:
+                conflicts.append(target)
+    for target, text in plan.files.items():
+        if _symlink_parent(target, plan.boundary) is None and target.is_file() and not target.is_symlink():
+            existing = target.read_text(encoding="utf-8")
+            if existing == text or _is_prior_agent_render(existing, canonical_bodies):
+                continue
+        _note_file_conflict(target, text.encode(), False, plan.boundary, conflicts)
+    if plan.rules_dir is not None:
+        for name, text in render_grok_rules(contract_dir).items():
+            _note_file_conflict(plan.rules_dir / name, text.encode(), False, plan.boundary, conflicts)
+
+
 def find_conflicts(
     plans: dict[str, HarnessPlan], chosen: tuple[str, ...], contract_dir: Path
 ) -> list[Path]:
     """Return existing files an install would overwrite with different content.
 
-    Rules:   Ownership follows the writer, not the path. A link-mode plan `_link`s its targets, so a symlink there is wiring this script owns and repoints. A copy-mode plan (`plan.copy`: fx user scope, every project scope) and the rendered outputs (`files`, `rules_dir`) are written as regular files and never symlinked, so any symlink at those targets is the user's own and must be refused unless --force. A regular file whose bytes already match the contract is not a conflict either, so a re-run stays quiet. A rendered agent file that passes `_is_prior_agent_render` is our own earlier render under an older header, so a release that fixes a header upgrades in place instead of demanding --force; an edited body or an added header key is the user's own and stays refused. Anything else is somebody's own file and overwriting it destroys their instructions. A real directory at a linked target is refused for the same reason.
+    Rules:   Ownership follows the writer, not the path: link-mode plans own their symlinks, while copy-mode plans, rendered agents, and standalone rules require real files inside safe directories.
     """
     conflicts: list[Path] = []
     canonical_bodies = {
         _agent_body(path.read_text(encoding="utf-8"))
         for path in (contract_dir / "agents").glob("*.md")
     }
-
-    def note(target: Path, expected: bytes, owned_link: bool) -> None:
-        if target in conflicts:
-            return
-        if target.is_symlink():
-            if owned_link:
-                return
-            conflicts.append(target)
-            return
-        if target.is_file():
-            if target.read_bytes() != expected:
-                conflicts.append(target)
-        elif target.exists():
-            conflicts.append(target)
-
-    def note_directory(target: Path, owned_link: bool) -> None:
-        if target in conflicts or (not target.exists() and not target.is_symlink()):
-            return
-        if target.is_symlink() and owned_link:
-            return
-        conflicts.append(target)
-
     for harness, plan in plans.items():
-        if harness not in chosen:
-            continue
-        owned_link = not plan.copy
-        for target, source in plan.links.items():
-            if source.is_dir():
-                note_directory(target, owned_link)
-            else:
-                note(target, source.read_bytes(), owned_link)
-        for target, source in plan.dirs.items():
-            if not target.exists() and not target.is_symlink():
-                continue
-            if target.is_symlink() and owned_link:
-                continue
-            if not _same_tree(target, source) and target not in conflicts:
-                conflicts.append(target)
-        for target, text in plan.files.items():
-            if target.is_file() and not target.is_symlink():
-                existing = target.read_text(encoding="utf-8")
-                if existing == text or _is_prior_agent_render(existing, canonical_bodies):
-                    continue
-            note(target, text.encode(), owned_link=False)
-        if plan.rules_dir is not None:
-            for name, text in render_grok_rules(contract_dir).items():
-                note(plan.rules_dir / name, text.encode(), owned_link=False)
+        if harness in chosen:
+            _collect_plan_conflicts(plan, contract_dir, canonical_bodies, conflicts)
     return conflicts
 
 
-def _copy(target: Path, source: Path, dry_run: bool = False) -> str:
+def _atomic_write_bytes(target: Path, payload: bytes, boundary: Path | None = None) -> None:
+    """Write payload to target via an O_EXCL temporary sibling and atomic replace.
+
+    Rules:   Never open a predictable `<target>.staged` path, because an attacker-planted symlink there would clobber its target outside `--root`. `tempfile.mkstemp` uses `O_CREAT | O_EXCL`, refusing symlinks; apply default `0666 & ~umask` mode before replacing `target`.
+    """
+    _guard_parent(target, boundary)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fd, raw_tmp = tempfile.mkstemp(dir=target.parent, prefix=f".{target.name}.", suffix=".staged")
+    staged = Path(raw_tmp)
+    try:
+        umask = os.umask(0o077)
+        os.umask(umask)
+        os.fchmod(fd, 0o666 & ~umask)
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(payload)
+        if target.is_symlink():
+            target.unlink()
+        elif target.exists() and not target.is_file():
+            if target.is_dir():
+                shutil.rmtree(target)
+            else:
+                target.unlink()
+        os.replace(staged, target)
+    except BaseException:
+        staged.unlink(missing_ok=True)
+        raise
+
+
+def _copy(
+    target: Path, source: Path, dry_run: bool = False, boundary: Path | None = None
+) -> str:
     """Write source's contents to target and report what happened.
 
-    Rules:   Compare bytes so a re-run reports `unchanged` instead of rewriting — a project install is committed, and a spurious write shows as churn. Write through a staged sibling and move it into place so a concurrent read never sees a partial file. A directory or symlink at the target is removed before the move: `--force` must replace the shape the user had, and `os.replace` cannot put a file over a directory. A dry run reports the decision and writes nothing.
+    Rules:   Compare bytes on real files so a re-run reports `unchanged` without churn. Check symlinked parents before any comparison or write, and stage via `_atomic_write_bytes` so partial or redirected writes cannot happen.
     """
+    _guard_parent(target, boundary)
     same = target.is_file() and not target.is_symlink() and target.read_bytes() == source.read_bytes()
     if same:
         return "unchanged"
     action = "replaced" if (target.is_symlink() or target.exists()) else "wrote"
     if dry_run:
         return action
-    target.parent.mkdir(parents=True, exist_ok=True)
-    staged = target.with_name(target.name + ".staged")
-    shutil.copyfile(source, staged)
-    if target.is_symlink():
-        target.unlink()
-    elif target.exists() and not target.is_file():
-        if target.is_dir():
-            shutil.rmtree(target)
-        else:
-            target.unlink()
-    os.replace(staged, target)
+    _atomic_write_bytes(target, source.read_bytes(), boundary)
     return action
 
 
 def _verify_target(target: Path, expected: str) -> None:
     """Raise when a written install path is missing or the wrong shape.
 
-    Rules:   A link to a missing source and a copy that landed in the wrong shape both load nothing, so verify after every write. `file` rejects a directory; `dir` rejects a symlink because a copied skill must be real files.
+    Rules:   `file` and `dir` reject symlinks because copied and rendered targets must be real regular files or real directories; `link` requires the symlink target to exist.
     """
     if expected == "dir":
         ok = target.is_dir() and not target.is_symlink()
     elif expected == "link":
         ok = target.exists()
     else:
-        ok = target.is_file()
+        ok = target.is_file() and not target.is_symlink()
     if not ok:
         raise OSError(f"{target} is not a {expected} after writing")
 
@@ -591,14 +733,18 @@ def _verify_target(target: Path, expected: str) -> None:
 def _apply_links(plan: HarnessPlan, dry_run: bool) -> list[str]:
     """Write or report one plan's file and skill links.
 
-    Rules:   A dry run reports the decision without checking resolution, since nothing was written. A real write is verified before it is reported.
+    Rules:   A dry run reports the decision without checking resolution; a real write verifies regular files in copy mode and live targets in link mode.
     """
     actions: list[str] = []
-    writer = _copy if plan.copy else _link
     for target, source in plan.links.items():
-        action = writer(target, source, dry_run)
+        if plan.copy:
+            action = _copy(target, source, dry_run, plan.boundary)
+        else:
+            _guard_parent(target, plan.boundary)
+            action = _link(target, source, dry_run)
         if not dry_run:
-            _verify_target(target, "link" if source.is_dir() else "file")
+            expected = "file" if (plan.copy and not source.is_dir()) else "link"
+            _verify_target(target, expected)
         actions.append(f"{plan.harness}: {action} {target}")
     return actions
 
@@ -606,10 +752,11 @@ def _apply_links(plan: HarnessPlan, dry_run: bool) -> list[str]:
 def _apply_dirs(plan: HarnessPlan, dry_run: bool) -> list[str]:
     """Copy or report one plan's directory trees, such as a real skill copy.
 
-    Rules:   Compare the whole tree first so a re-run stays `unchanged`; stage the copy before replacing the target, because replacing first would lose the old tree when the copy fails. Ignore bytecode caches in both comparison and copy.
+    Rules:   Compare the whole tree first so a re-run stays `unchanged`; stage into an exclusive `mkdtemp` sibling before replacing `target` so pre-planted symlinks or failed copies never clobber existing state.
     """
     actions: list[str] = []
     for target, source in plan.dirs.items():
+        _guard_parent(target, plan.boundary)
         same = _same_tree(target, source)
         if dry_run:
             action = "unchanged" if same else ("replaced" if target.is_symlink() or target.exists() else "wrote")
@@ -619,59 +766,56 @@ def _apply_dirs(plan: HarnessPlan, dry_run: bool) -> list[str]:
             actions.append(f"{plan.harness}: unchanged {target}")
             continue
         target.parent.mkdir(parents=True, exist_ok=True)
-        staged = target.with_name(target.name + ".staged")
-        if staged.exists():
-            shutil.rmtree(staged)
-        shutil.copytree(source, staged, ignore=_COPY_IGNORE)
-        if target.is_symlink() or target.is_file():
-            target.unlink()
-        elif target.exists():
-            shutil.rmtree(target)
-        os.replace(staged, target)
+        staged_parent = Path(tempfile.mkdtemp(dir=target.parent, prefix=f".{target.name}.", suffix=".staged"))
+        staged = staged_parent / "tree"
+        try:
+            shutil.copytree(source, staged, ignore=_COPY_IGNORE)
+            umask = os.umask(0o077)
+            os.umask(umask)
+            os.chmod(staged, 0o777 & ~umask)
+            if target.is_symlink() or target.is_file():
+                target.unlink()
+            elif target.exists():
+                shutil.rmtree(target)
+            os.replace(staged, target)
+        finally:
+            shutil.rmtree(staged_parent, ignore_errors=True)
         _verify_target(target, "dir")
         actions.append(f"{plan.harness}: wrote {target}")
     return actions
 
 
-def _write_text(target: Path, text: str) -> str:
-    """Write text through a staged sibling and report the action.
+def _write_text(target: Path, text: str, boundary: Path | None = None) -> str:
+    """Write text through an exclusive staged sibling and report the action.
 
-    Rules:   Write the staged file before removing a directory or symlink at the target, so a failed write cannot destroy the user's existing path. Return `unchanged` when the bytes already match.
+    Rules:   Stage via `_atomic_write_bytes` before removing a directory or symlink at `target`, and return `unchanged` when real-file bytes already match.
     """
+    _guard_parent(target, boundary)
     same = target.is_file() and not target.is_symlink() and target.read_text(encoding="utf-8") == text
     if same:
         return "unchanged"
     action = "replaced" if target.is_symlink() or target.exists() else "wrote"
-    target.parent.mkdir(parents=True, exist_ok=True)
-    staged = target.with_name(target.name + ".staged")
-    staged.write_text(text, encoding="utf-8")
-    if target.is_symlink():
-        target.unlink()
-    elif target.exists() and not target.is_file():
-        if target.is_dir():
-            shutil.rmtree(target)
-        else:
-            target.unlink()
-    os.replace(staged, target)
+    _atomic_write_bytes(target, text.encode("utf-8"), boundary)
     return action
 
 
 def _apply_rules(plan: HarnessPlan, contract_dir: Path, dry_run: bool) -> list[str]:
     """Write or report the standalone companion files a rules-directory harness scans.
 
-    Rules:   Each companion ships whole; a dry run reports the decision and writes nothing; a real write is verified as a regular file.
+    Rules:   Each companion ships whole as a regular file; a dry run rejects symlinks as `unchanged` so `--dry-run --force` agrees with a real run.
     """
     if plan.rules_dir is None:
         return []
     actions: list[str] = []
     for name, text in render_grok_rules(contract_dir).items():
         target = plan.rules_dir / name
-        same = target.is_file() and target.read_text(encoding="utf-8") == text
+        _guard_parent(target, plan.boundary)
+        same = target.is_file() and not target.is_symlink() and target.read_text(encoding="utf-8") == text
         if dry_run:
             action = "unchanged" if same else "write"
             actions.append(f"{plan.harness}: {action} {target} (dry run)")
             continue
-        action = _write_text(target, text)
+        action = _write_text(target, text, plan.boundary)
         _verify_target(target, "file")
         actions.append(f"{plan.harness}: {action} {target}")
     return actions
@@ -680,15 +824,16 @@ def _apply_rules(plan: HarnessPlan, contract_dir: Path, dry_run: bool) -> list[s
 def _apply_files(plan: HarnessPlan, dry_run: bool) -> list[str]:
     """Write or report one plan's rendered files, such as subagent definitions.
 
-    Rules:   These have no source file to link, so each is written whole through the staged writer and verified as a regular file. A dry run reports `write` or `unchanged` and touches nothing.
+    Rules:   These have no source file to link, so each is written whole through `_write_text` and verified as a regular file. A dry run reports `write` or `unchanged` and touches nothing.
     """
     actions: list[str] = []
     for target, text in plan.files.items():
+        _guard_parent(target, plan.boundary)
         same = target.is_file() and not target.is_symlink() and target.read_text(encoding="utf-8") == text
         if dry_run:
             actions.append(f"{plan.harness}: {'unchanged' if same else 'write'} {target} (dry run)")
             continue
-        action = _write_text(target, text)
+        action = _write_text(target, text, plan.boundary)
         _verify_target(target, "file")
         actions.append(f"{plan.harness}: {action} {target}")
     return actions
@@ -799,7 +944,7 @@ def _resolve_scope(args: argparse.Namespace, home: Path) -> tuple[Path | None, s
 def _select_harnesses(args: argparse.Namespace, home: Path) -> tuple[tuple[str, ...], str | None]:
     """Return the harnesses the request selected.
 
-    Rules:   `all` is the full registry; `auto` selects detected harnesses and refuses an empty result; one name is passed through. A harness without a user-scope plan is reported by the caller, not treated as a detection failure.
+    Rules:   `all` is the full registry; `auto` selects detected harnesses, refuses an empty result, and includes the shared central `agents` fallback when at least one harness is detected; one name is passed through.
     """
     if args.harness == "all":
         return HARNESSES, None
@@ -807,7 +952,7 @@ def _select_harnesses(args: argparse.Namespace, home: Path) -> tuple[tuple[str, 
         chosen = tuple(spec.name for spec in SPECS if detect(spec, home))
         if not chosen:
             return (), "install: no harness detected under this home"
-        return chosen, None
+        return chosen if "agents" in chosen else (*chosen, "agents"), None
     return (args.harness,), None
 
 
@@ -857,6 +1002,7 @@ def _apply_selected(
             plan.copy,
             plan.dirs,
             {t: x for t, x in plan.files.items() if t not in emitted},
+            plan.boundary,
         )
         emitted.update(unique.links)
         emitted.update(unique.dirs)
@@ -937,10 +1083,34 @@ def _execute(
     return 0
 
 
+def _validate_sources() -> str | None:
+    """Return an error when contract sources, skills, or canonical agents are missing or malformed.
+
+    Rules:   Refuse to run when `AGENTS.md` or `SKILL_DIRS` is missing, or when any shipped `SKILL.md` or `contract/agents/*.md` fails validation — a half-installed contract or invisible unclosed manifest is worse than failing fast.
+    """
+    if not (CONTRACT_DIR / "AGENTS.md").is_file():
+        return f"install: {CONTRACT_DIR / 'AGENTS.md'} is missing"
+    if not SKILL_DIRS:
+        return (
+            f"install: no skill with a SKILL.md under {SKILLS_DIR}; "
+            "refusing to install a contract with no bootstrap skill"
+        )
+    try:
+        for skill in SKILL_DIRS:
+            validate_skill(skill / "SKILL.md")
+        if AGENTS_DIR.is_dir():
+            for agent in sorted(AGENTS_DIR.glob("*.md")):
+                render_agent(agent, "plain")
+                render_agent(agent, "codex")
+    except (OSError, ValueError) as error:
+        return f"install: {error}"
+    return None
+
+
 def main(argv: list[str] | None = None) -> int:
     """Wire the contract into harnesses, then sync the skill mirror.
 
-    Rules:   Refuse to run when the contract source is missing — a half-installed contract is worse than none. Validate paths before writing, report project-only selections instead of silently doing nothing, and print every action; exit 0 whether or not anything changed, so a re-run is safe in a script. `--check`, `--list-harnesses`, and `--detect` are read-only.
+    Rules:   Refuse to run when contract sources or skill manifests fail validation. Validate paths before writing, report project-only selections instead of silently doing nothing, and print every action; exit 0 whether or not anything changed, so a re-run is safe in a script. `--check`, `--list-harnesses`, and `--detect` are read-only.
     """
     args = _parse_args(argv)
     home = Path(args.home).expanduser()
@@ -948,15 +1118,9 @@ def main(argv: list[str] | None = None) -> int:
         print_harnesses(home, show_status=args.detect)
         return 0
 
-    if not (CONTRACT_DIR / "AGENTS.md").is_file():
-        print(f"install: {CONTRACT_DIR / 'AGENTS.md'} is missing", file=sys.stderr)
-        return 1
-    if not SKILL_DIRS:
-        print(
-            f"install: no skill with a SKILL.md under {SKILLS_DIR}; "
-            "refusing to install a contract with no bootstrap skill",
-            file=sys.stderr,
-        )
+    source_error = _validate_sources()
+    if source_error is not None:
+        print(source_error, file=sys.stderr)
         return 1
 
     project_root, error = _resolve_scope(args, home)
