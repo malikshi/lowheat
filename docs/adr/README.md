@@ -14,6 +14,9 @@ and that reasoning would be lost from the code itself.
   and the shrinking budget (superseded by `0002`).
 - `0002-comment-audit-is-prose-in-codedna.md` — comment audit lives as prose in
   `codedna.md` without a separate skill or budget script.
+- `0003-multi-platform-plugin-and-skill-packaging.md` — package `npx skills`,
+  Claude Code plugin, Codex plugin, and `install.py` from one `contract/` source
+  and one `.agents/skills/` tree with zero hooks.
 
 Keep the `Status:` line current (`accepted`, `superseded by NNNN`, `deprecated`).
 Never rewrite an accepted record's Context or Decision; a reversal is a new record

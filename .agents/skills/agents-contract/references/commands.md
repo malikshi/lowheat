@@ -1,142 +1,106 @@
 # RTK — Rust Token Killer
 
-Token-optimized CLI proxy. Prefix shell commands with `rtk` to cut the bash
-output your agent reads by 60-90% on dev operations. Full reference:
-`rtk --help`. This catalogue is verified against **rtk 1.2.1** — run
-`rtk --version` for your build, and treat anything missing from `rtk --help`
-and this catalogue as unsupported. For proxied tools, subcommand help is the
-wrapped tool's help (`rtk ls --help` prints `ls` help); RTK's own commands keep
-theirs. This contract installs no RTK hook: these rules are instruction-only.
+Token-optimized CLI proxy. Prefix shell commands with `rtk` to cut bash output
+by 60–90% on dev operations. Full reference: `rtk --help`. Verified against
+**rtk 1.2.1** — run `rtk --version` for your build, and treat anything missing
+from `rtk --help` and this catalogue as unsupported. For proxied tools,
+subcommand help is the wrapped tool's help (`rtk ls --help` prints `ls` help);
+RTK's own commands keep theirs. Instruction-only: this contract installs no RTK
+hook.
 
 ## The one rule: decide by intent, never by size
 
-RTK compresses **shell command output** before it enters the context window.
-Wrap what you will only *read*; keep raw what you will *use* — apply, parse,
-redirect, or edit from. Used well it cuts noise and sharpens context; used
-badly it hides detail and forces re-runs that cost *more* than they save.
-
-You cannot know an output's size before the command runs, so **size is never a
-decision input**. Pick the mode once, *before* running, from what you will do
-with the result:
+RTK compresses **shell command output** before it enters context. Wrap what you
+only *read*; keep raw what you will *use* — apply, parse, redirect, or edit
+from. You cannot know output size before running, so **size is never a decision
+input**. Pick the mode once, *before* running, from intent:
 
 | You will… | Mode | Why |
 |---|---|---|
 | Skim for signal — status, listings, logs, test/build runs | `rtk <cmd>` | noise compressed; errors, diffs, and exit codes kept |
-| Judge pass/fail | `rtk <cmd>` | exit codes pass through, and on failure the tee fallback keeps the full output |
-| Explore structure rather than values — trees, deps, `rtk json --keys-only` | `rtk <cmd>` | the structure is the signal; bodies are noise |
-| Apply or parse exact output — a diff/patch, JSON, CSV, `--format`, a redirect | **raw** | compression corrupts bytes and structure |
-| Handle secrets, credentials, or exact config | **raw** | RTK does not mask, and it records commands plus elided output under `~/.local/share/rtk/` |
+| Judge pass/fail | `rtk <cmd>` | exit codes pass through; on failure tee fallback keeps full output |
+| Explore structure rather than values — trees, deps, `rtk json --keys-only` | `rtk <cmd>` | structure is the signal; bodies are noise |
+| Apply or parse exact output — diff/patch, JSON, CSV, `--format`, redirect | **raw** | compression corrupts bytes and structure |
+| Handle secrets, credentials, or exact config | **raw** | RTK does not mask and records commands/elisions under `~/.local/share/rtk/` |
 | Follow output that grows — `tail -f`, watch, live logs | **raw** | RTK buffers, so it can hang |
-| Read a file with line numbers, any size | `rtk read <file> -n` | copies the file verbatim at the default level; `-n` adds numbers, normalizes CRLF→LF, and exits 1 on non-UTF-8 |
-| Read a file and line endings or bytes must stay exact | **native Read/Grep tools** | lossless; read caps at 1000 lines per call, and native Grep truncates very long lines |
+| Read a file with line numbers, any size | `rtk read <file> -n` | verbatim at default level; `-n` numbers lines, normalizes CRLF→LF, exits 1 on non-UTF-8 |
+| Read a file with exact bytes/line endings | **native Read/Grep** | lossless; Read caps at 1000 lines/call, native Grep truncates very long lines |
 
-That is the whole decision: **wrap what you skim, keep exact what you need
-exact.** One command, one mode, chosen up front — no measuring, no double run.
-Anything not listed under Commands still runs through plain `rtk <cmd>`.
+**Wrap what you skim, keep exact what you need exact.** One command, one mode,
+chosen up front — no measuring, no double run. Anything absent from Commands
+still runs through plain `rtk <cmd>`.
 
 ### Lossy modes are opt-in
 
-Plain `rtk <cmd>` keeps the signal — errors, diffs, stack traces, exit codes —
-and strips only noise. The lossy switches are **opt-in**: `rtk read -l minimal`,
-`rtk read -l aggressive`, `rtk read -m <N>` (structural preview capped at N
-lines), and `rtk smart` (2-line summary). Reach for them only to skim something
-huge and unimportant, never as a default. `rtk read` with no `-l` copies the
-file verbatim.
+Plain `rtk <cmd>` keeps errors, diffs, stack traces, and exit codes. Lossy
+switches are **opt-in**: `rtk read -l minimal`, `rtk read -l aggressive`,
+`rtk read -m <N>` (structural preview capped at N lines), and `rtk smart`
+(2-line summary). Use them only to skim something huge and unimportant, never
+as default. `rtk read` without `-l` copies the file verbatim.
 
-> **`--ultra-compact` and its `-u` short form are gone.** Both were removed in
-> 1.0.0; on 1.1.0 `rtk --ultra-compact ls` and `rtk -u ls` fail instead of
-> compressing. Placed after a subcommand, `-u` still belongs to the wrapped
-> command — `rtk ls -u` runs `ls -u`.
+> **`--ultra-compact` / `-u` are removed** (1.0.0 breaking change): before a
+> subcommand they fail (`rtk -u ls`); after a subcommand `-u` belongs to the
+> wrapped tool (`rtk ls -u`).
 
 ### The fallback is one-way
 
-If a wrapped view hid something you needed, re-run **raw once** — that pair is
-a net loss, so note the command type and stop wrapping it (`rtk discover`
-surfaces exactly this). The reverse — raw first, then wrapping — is never
-worth it: raw output is exact, so there is nothing left to recover.
-
-RTK also falls back on its own: a flag the filter does not recognize makes
-it run the command raw (`rtk wget -q …` is one), which looks like a filter
-that did nothing. `rtk gain --failures` lists those — if an example here
-seems unfiltered on your build, check there before trusting it.
+If a wrapped view hid needed detail, recover with `rtk recall <hash>` or re-run
+**raw once** and stop wrapping that command type (`rtk discover` flags these).
+Raw-first then wrap is never worth it. RTK also auto-falls back to raw on an
+unrecognized flag (e.g. `rtk wget -q …`); check `rtk gain --failures` before
+trusting an unfiltered result.
 
 ## Fidelity zones (mnemonic)
 
-- 🟢 **Wrap freely** — noisy output you will only skim, where counts, trees,
-  and summaries are the point: `rtk ls`, `rtk tree`, `rtk git status`,
-  `rtk git log`, `rtk docker ps`, `rtk pip list`, `rtk deps`, and test/build
-  runs (`rtk cargo test`, `rtk pytest`, `rtk err <cmd>`). Expect truncation
-  with an inline recovery hint — `[+3431 hidden: rtk recall 0eabbc130600]`.
-- 🔴 **Run raw** — the bytes are the point:
-  - a diff or patch you will apply (`git diff`, `git show` raw)
-  - output you will parse or redirect (JSON, `--format`, `> file`)
-  - secrets, credentials, exact config
-  - streaming output (`tail -f`, `-f`, a growing log)
-  - anything you will feed into a pipe or another command
-- 🟡 **Not sure? Wrap once.** Wrapping first beats guessing: the fallback is
-  one-way, and `rtk discover` shows which commands should have gone raw.
+- 🟢 **Wrap freely** — noisy output you skim: `rtk ls`, `rtk tree`,
+  `rtk git status`, `rtk git log`, `rtk docker ps`, `rtk pip list`, `rtk deps`,
+  and test/build runs (`rtk cargo test`, `rtk pytest`, `rtk err <cmd>`). Expect
+  inline recovery hints (`[+3431 hidden: rtk recall 0eabbc130600]`).
+- 🔴 **Run raw** — exact bytes matter: diffs/patches to apply (`git diff`,
+  `git show`), parsed/redirected output (JSON, `--format`, `> file`), secrets/
+  credentials/exact config, streaming (`tail -f`, `-f`), or piped input to
+  another command.
+- 🟡 **Not sure? Wrap once.** Fallback is one-way, and `rtk discover` identifies
+  poor fits.
 
 ### When compression is unsafe
 
-Piped output is unsafe to compress: on a non-TTY pipe RTK can substitute a
-compressed summary (a redirected `grep` writing a line-count summary instead of
-the matches — RTK [#1282](https://github.com/rtk-ai/rtk/issues/1282), a
-correctness bug), and it has emitted ANSI codes into piped output before (RTK
-[#1409](https://github.com/rtk-ai/rtk/issues/1409), fixed) — run anything
-you'll parse or redirect raw, and set `NO_COLOR=1` defensively if escape codes
-leak through.
-
-Failures are never lost: when a command fails, RTK's tee fallback saves the
-full output to a log, so error detail survives compression on the cases that
-matter.
+Piped output is unsafe to compress: on non-TTY pipes RTK can emit a compressed
+summary instead of matches (RTK [#1282](https://github.com/rtk-ai/rtk/issues/1282))
+and has emitted ANSI codes (RTK [#1409](https://github.com/rtk-ai/rtk/issues/1409),
+fixed). Run anything parsed or redirected raw, and set `NO_COLOR=1` if escape
+codes leak. Failures are never lost: on non-zero exit RTK's tee fallback logs
+full output.
 
 ## Grep is lossy by design
 
 `rtk grep` and `rtk rg` group matches by file, strip whitespace, and truncate
-lines. That is correct for surveys ("which files mention X", rough counts), but
-it loses exact `line:content`. When you need a precise line number or the full
-matching line (for example, to feed an edit), use the native Grep tool — it
-bypasses RTK entirely, though it truncates very long lines and says so. When a
-filter elides output, RTK prints a recovery hint inline — `[+4 hidden: rtk
-recall 6f88169463a3]` — and `rtk recall <hash>` returns the elided part (kept
-gzipped in `~/.local/share/rtk/recall.db`, with the command that produced it)
-instead of re-running it. `rtk config recall` sets the recovery mode (`sqlite`
-is exact, `tee` logs the full output, `disabled` turns it off);
-`rtk gain --recalls` reports how often elisions were actually recalled.
+lines — good for surveys ("which files mention X"), not exact `line:content`.
+Use native Grep for precise lines or edit input. On elision RTK prints
+`[+N hidden: rtk recall <hash>]`; `rtk recall <hash>` retrieves the gzipped
+elision from `~/.local/share/rtk/recall.db` without re-running. `rtk config
+recall` selects `sqlite` (exact), `tee` (full log), or `disabled`;
+`rtk gain --recalls` measures recall rate.
 
-Three `rtk grep` behaviors to know before trusting its output (verified on
-1.1.0):
+Three `rtk grep` / `rtk find` behaviors (verified on 1.1.0+):
 
-- **`--max` and `--max-len` must precede the pattern.** Both `--max=5` and
-  `--max 5` bind there; placed after the pattern they leak to the wrapped GNU
-  grep and it errors instead of printing results.
-- **The default output caps at 200 results (25 per file) and truncates lines
-  at 80 chars.** A broad search silently reports a subset; the reported match
-  *count* is accurate, but the file labels are collapsed and elided, so it
-  cannot be used to enumerate files. A single-file search can skip the line cap
-  entirely — `--max-len` does not narrow it there.
+- **`--max` and `--max-len` must precede the pattern.** After the pattern they
+  leak to GNU grep and error.
+- **Default caps at 200 results (25/file) and truncates lines at 80 chars.**
+  Match *count* is accurate, but file labels collapse and elide, so it cannot
+  enumerate files. Single-file search may skip the line cap (`--max-len` does
+  not narrow it there).
 - **`rtk find` filters dot-directories and caches** (`.agents`, `.commandcode`,
-  `__pycache__`, `.pytest_cache`, …) and elides them behind `[+N hidden]`.
-  Use it to skim, or native `find`/Glob when you must enumerate every match.
+  `__pycache__`, `.pytest_cache`, …) behind `[+N hidden]`; use native `find`/
+  Glob to enumerate every match.
 
-## When to use RTK — quick rules
+## Quick rules
 
-Three questions, asked before the command runs:
-
-1. **Will I use the output, or only read it?** Using it — applying a patch,
-   parsing, redirecting, editing from it — means **raw**. Reading it for signal
-   means wrap.
-2. **Is it secret, exact, or alive?** Credentials, exact config, and streaming
-   output (`tail -f`, a growing log) are always **raw**: RTK does not mask, it
-   truncates, and it buffers. It may also record commands and elided output
-   under `~/.local/share/rtk/`; keep secrets out of it.
-3. **Then wrap it.** `rtk <cmd>` for a shell command, or the matching form
-   under Commands (`rtk read`, `rtk git status`, `rtk pytest`, …).
-
-If a wrapped view hides something you needed, re-run that one command raw and
-stop wrapping it. `rtk bypass <cmd>` runs raw while tracking savings;
-`rtk run <cmd>` runs fully raw with no tracking. Anything missing from
-`rtk --help` is unsupported — run it raw.
+Before running: (1) using output (patch/parse/redirect/edit) → **raw**; skimming
+→ wrap. (2) Secret, exact config, or live stream → **raw**. (3) Otherwise
+`rtk <cmd>`. Use `rtk bypass <cmd>` to run raw while tracking savings,
+`rtk run <cmd>` for raw with no tracking, and raw for anything absent from
+`rtk --help`.
 
 ## Commands
 
@@ -147,17 +111,17 @@ rtk ls                         # List directory contents (compact)
 rtk tree                       # Directory tree (compact)
 rtk read <file>                # Read file with intelligent filtering
 rtk read -l aggressive <file>  # Read with lossy aggressive filtering (opt-in)
-rtk read --head-lines 40 <file> # First N lines, byte-exact at the default level
+rtk read --head-lines 40 <file> # First N lines, byte-exact at default level
 rtk read --tail-lines 40 <file> # Last N lines
 rtk smart <file>               # Generate a 2-line technical summary (lossy)
-rtk find "*.go" .              # Find files (also accepts path first: rtk find . -name "*.go")
-rtk grep -rn "pattern" dir    # Compact grep; flags pass through, -r walks directories
+rtk find "*.go" .              # Find files (also: rtk find . -name "*.go")
+rtk grep -rn "pattern" dir     # Compact grep; flags pass through, -r walks dirs
 rtk grep --context-only "pat" dir # Match context only (omit full lines)
 rtk grep "pattern" file        # Single file: no -r needed
-rtk rg "pattern" dir --type go # ripgrep flags (--type, -g) work with rtk rg only
-rtk ast-grep run -p '<pat>' .  # ast-grep via RTK (needs the ast-grep binary on PATH)
+rtk rg "pattern" dir --type go # ripgrep flags (--type, -g) need rtk rg
+rtk ast-grep run -p '<pat>' .  # ast-grep via RTK (needs ast-grep on PATH)
 rtk wc <file>                  # Compact line/word/byte counts
-rtk diff <file1> <file2>       # Condensed diff; exit 0 identical, 1 different, 2 read error
+rtk diff <file1> <file2>       # Condensed diff; exit 0 same, 1 diff, 2 error
 ```
 
 ### Git Operations
@@ -172,7 +136,7 @@ rtk git add / commit / push / pull  # One-line confirmations ("ok <hash>", "ok <
 rtk git branch                 # Compact listing: current, local, remote
 rtk git fetch / stash / worktree    # Compact forms of each
 rtk git -C <path> <cmd>        # Run against another checkout (like git -C)
-rtk gt stack                   # Graphite stacked PR commands, when gt is installed
+rtk gt stack                   # Graphite stacked PR commands (when gt installed)
 ```
 
 ### Go Development
@@ -201,7 +165,7 @@ rtk jest                       # Jest with compact output
 rtk vitest                     # Vitest with compact output
 rtk tsc --noEmit               # TypeScript compiler with grouped errors
 rtk next build                 # Next.js build with compact output
-rtk ng build                   # Angular build with compact tables; other ng commands pass through
+rtk ng build                   # Angular build (compact tables; other ng pass through)
 rtk lint .                     # ESLint with grouped rule violations
 rtk prettier --check .         # Prettier format checker
 rtk format .                   # Universal format checker
@@ -220,7 +184,7 @@ rtk mypy .                     # Type checking with grouped errors
 rtk pip list                   # Pip list with compact output (auto-detects uv)
 rtk pip outdated               # Outdated packages
 rtk sqlfluff lint models/      # SQLFluff SQL linting with compact output
-rtk uv run <cmd>               # uv run with compact output (preserves uv-managed env)
+rtk uv run <cmd>               # uv run with compact output (preserves uv env)
 rtk deno test                  # Deno runtime with compact output
 rtk deno lint / check          # Deno lint and type-check, download noise stripped
 ```
@@ -229,7 +193,7 @@ rtk deno lint / check          # Deno lint and type-check, download noise stripp
 
 ```bash
 rtk cargo test                 # Cargo with compact output
-rtk cargo build / clippy / check / nextest  # Same filters, per cargo subcommand
+rtk cargo build / clippy / check / nextest  # Per cargo subcommand
 rtk rake test                  # Rake/Rails test with compact output
 rtk rubocop                    # RuboCop linter with compact output
 rtk rspec                      # RSpec test runner with compact output
@@ -237,7 +201,7 @@ rtk dotnet test                # .NET commands with compact output
 rtk gradlew test               # Android Gradle wrapper with compact output
 rtk sbt test                   # SBT (Scala Build Tool) with compact output
 rtk mvn test                   # Maven with compact output (test, package, deploy…)
-rtk mvnd test                  # Maven Daemon (mvnd) with compact output — same filters as rtk mvn
+rtk mvnd test                  # Maven Daemon (mvnd) — same filters as rtk mvn
 ```
 
 ### PHP Development
@@ -249,7 +213,7 @@ rtk phpstan analyze            # PHPStan analyzer with compact output
 rtk phpt                       # PHP run-tests.php (.phpt) with compact output
 rtk pest                       # Pest test runner with compact output
 rtk paratest                   # ParaTest parallel test runner with compact output
-rtk ecs                        # EasyCodingStandard code style fixer with compact output
+rtk ecs                        # EasyCodingStandard style fixer with compact output
 rtk pint                       # Laravel Pint (PHP-CS-Fixer) with compact output
 ```
 
@@ -270,10 +234,8 @@ rtk aws sts get-caller-identity # AWS CLI with compact JSON output
 rtk docker ps                  # Docker with compact output
 rtk docker images / logs <c>   # Image list; deduplicated container logs
 rtk docker compose ps          # Compose services
-rtk kubectl pods               # Pod list (kubectl get pods also works)
-rtk kubectl services           # Service list
-rtk kubectl logs <pod>         # Deduplicated pod logs
-rtk oc pods / services / logs <pod>  # Same shapes for OpenShift (oc)
+rtk kubectl pods / services / logs <pod> # Pod/service list and deduplicated logs
+rtk oc pods / services / logs <pod>      # Same shapes for OpenShift (oc)
 rtk psql -c "select 1"         # PostgreSQL output with compact tables
 rtk curl https://example.com   # Curl with auto-JSON detection
 rtk wget <url>                 # Download with compact progress output
@@ -289,22 +251,21 @@ rtk run -c '<script>'          # Shell string through sh (cmd on Windows)
 rtk run --shell fish -c '<script>'  # Explicit shell for shell-specific syntax
 rtk lint <cmd>                 # ESLint with grouped rule violations
 rtk lint biome                 # Other linters supported (biome, …)
-rtk log <file>                 # Filter/deduplicate a log file (stdin if omitted; not a command)
+rtk log <file>                 # Filter/deduplicate a log file (stdin if omitted)
 rtk summary <cmd>              # Run command and show heuristic summary
 ```
 
-`rtk run`, `rtk err`, `rtk test`, and `rtk summary` execute argv directly — no
-glob expansion, variables, or operators. A missing program exits `127`; a path
-that is a directory or not executable exits `126`. Reach for `-c` / `--shell`
-only when a command needs shell syntax.
+`rtk run`, `rtk err`, `rtk test`, and `rtk summary` exec argv directly (no
+globs, vars, or shell operators; exit `127` missing, `126` not executable). Use
+`-c` / `--shell` only when shell syntax is needed.
 
 ### Data & Config
 
 ```bash
 rtk json <file>                # Show JSON (compact values)
-rtk json --keys-only <file>    # Keys and types for large/nested JSON; small files stay compact
+rtk json --keys-only <file>    # Keys and types for large/nested JSON
 rtk deps                       # Summarize project dependencies
-rtk env -f <FILTER>            # Env vars by name (e.g. -f PATH, -f AWS); values print in full
+rtk env -f <FILTER>            # Env vars by name (-f PATH, -f AWS); full values
 rtk pipe                       # Read stdin, apply an RTK filter, print filtered output
 ```
 
@@ -312,145 +273,82 @@ rtk pipe                       # Read stdin, apply an RTK filter, print filtered
 
 ```bash
 rtk gain --text                # Static token summary (use --text in autonomous runs; bare rtk gain launches --watch TUI if llm-proxy runs)
-rtk gain --graph               # ASCII graph of daily savings
+rtk gain --graph               # ASCII graph of 30-day daily savings
 rtk gain --history             # Command-level savings history
-rtk gain --daily               # Day-by-day breakdown
-rtk gain --weekly / --monthly  # Weekly or monthly breakdown
+rtk gain --daily / --weekly / --monthly # Period breakdowns
 rtk gain --quota               # Monthly quota savings estimate
+rtk gain --failures            # Commands that fell back to raw execution
 rtk gain --recalls             # Recall efficiency per filter (elisions vs recalls)
-rtk gain --project             # Restrict to the current project
+rtk gain --project             # Restrict to current project
 rtk gain --watch               # Live interactive dashboard (hangs unattended runs)
-rtk gain --by-method           # Per-method savings (also --by-rule / --by-layer / --by-pipeline)
+rtk gain --by-method           # Per-method savings (--by-rule / --by-layer / --by-pipeline)
 rtk gain --all --format json   # All-time breakdowns, machine-readable (run raw to parse)
 rtk cc-economics               # Claude Code spending vs RTK savings analysis
 rtk config                     # Show or create RTK configuration
 rtk config recall [mode]       # Recovery mode: sqlite (exact) | tee | disabled
 rtk telemetry                  # Manage telemetry consent and data
 rtk learn                      # Learn CLI corrections from Claude Code error history
-rtk bypass <cmd>               # Run raw, but track usage (former rtk proxy)
+rtk bypass <cmd>               # Run raw, track usage (former deprecated alias: rtk proxy)
 rtk run <cmd>                  # Run raw, no filtering or tracking
 rtk recall <hash>              # Recall output a filter elided, by content hash
 rtk discover                   # Missed-savings scan (current project)
-rtk discover --all --since 7   # All projects, last 7 days (also --limit, --format json)
+rtk discover --all --since 7   # All projects, last 7 days (--limit, --format json)
 rtk session                    # Show RTK adoption across Claude Code sessions
 ```
 
-> `rtk proxy` is a **deprecated alias** for `rtk bypass` — identical behavior,
-> no deprecation notice, kept so instructions written before the rename keep
-> working. Use `rtk bypass` in new text.
-
 ## Hooks & Filters
 
-RTK 1.0 ships a project-local filter and hook surface. None of it is required
-for the wrap/raw decision above; reach for it only when adding a custom filter
-or debugging one.
+Optional project-local filter/hook surface (not needed for wrap/raw decisions):
 
 ```bash
-rtk init                       # Install RTK instructions into an agent config
-rtk init -g                    # ...into the global assistant config dir
-rtk rewrite <cmd>              # Rewrite a raw command to its RTK equivalent
+rtk init [-g]                  # Install RTK instructions locally or globally
+rtk rewrite <cmd>              # Rewrite raw command to RTK equivalent
 rtk hook <tool>                # Hook processor for an LLM CLI (Gemini CLI, Copilot, ...)
 rtk hook-audit                 # Hook rewrite audit metrics (needs RTK_HOOK_AUDIT=1)
-rtk trust                      # Trust project-local TOML filters in this directory
-rtk untrust                    # Revoke trust for project-local TOML filters
-rtk verify                     # Verify hook integrity and run TOML filter inline tests
-rtk verify --require-all       # CI mode — fail if any filter has no inline tests
+rtk trust / untrust            # Trust or revoke project-local TOML filters
+rtk verify [--require-all]     # Verify hooks & TOML filter inline tests (--require-all for CI)
 rtk pipeline                   # Inspect, validate, and test the compression pipeline
 rtk methods list               # List registered compression methods and contracts
-rtk plugins new|list|build     # Author and link your own Rust pipeline methods
+rtk plugins new|list|build     # Author and link custom Rust pipeline methods
 rtk tasks list                 # List configured delegation tasks and bindings
 rtk llm-proxy <start|stop|...> # Transparent LLM proxy daemon
 ```
 
-`rtk rewrite` carries a hook contract: exit `0` = rewrite printed and every
-command is allow-covered; `1` = nothing printed, run unchanged; `2` = a deny
-matched, block; `3` = rewrite printed but approval is deferred to the host.
-A hook must handle all four.
+`rtk rewrite` hook contract: exit `0` = rewrite printed and allow-covered;
+`1` = nothing printed, run unchanged; `2` = deny matched, block; `3` = rewrite
+printed, approval deferred to host. Hooks must handle all four.
 
-## Analytics — measure *net* savings, not just gross
+## Analytics — measure *net* savings
 
-`rtk gain` reports **gross** tokens saved. The number that actually matters is
-**net**: gross savings minus (a) tokens spent re-running commands when a
-compressed view hid something, and (b) the standing cost of these instructions
-in context. Optimize for net.
+`rtk gain --text` reports **gross** tokens saved; optimize for **net** savings
+(gross minus raw re-runs when compression hid detail and instruction overhead).
+Use the `Meta Commands` above to tune wrapping:
 
-| Command | Use it to |
-|---|---|
-| `rtk gain` | session summary: tokens saved, efficiency |
-| `rtk gain --graph` | 30-day savings trend |
-| `rtk gain --history` | per-command savings — see where RTK actually pays off |
-| `rtk gain --daily` | day-by-day breakdown |
-| `rtk gain --quota` | monthly quota savings estimate |
-| `rtk gain --failures` | show commands that fell back to raw execution |
-| `rtk gain --recalls` | recall efficiency: elisions vs how many were recalled |
-| `rtk discover` | find *good* new opportunities (don't blanket-apply) |
-| `rtk session` | RTK adoption across recent sessions |
-| `rtk gain --all --format json` | export for dashboards (run raw if you'll parse it) |
-
-### Reading the signal
-
-- **High `--history` savings on noisy commands** → working as intended; keep
-  going.
-- **Low or zero savings on a command** (visible in `--history`, or surfaced by
-  `rtk discover`) → it's a poor fit; run it raw and stop wrapping it.
-- **You re-ran a command raw right after its `rtk` version** → that pair was a
-  net *loss*. Note the command type and stop compressing it.
-- **`rtk discover`** surfaces high-volume, noisy commands worth wrapping — a far
-  better guide than wrapping everything by reflex.
-
-Savings vary by command and output size; let `rtk gain` show your real numbers
-rather than assuming the headline 60–90%.
-
-### Read the numbers as estimates
-
-RTK ships no tokenizer: it estimates tokens as `bytes / 4`, so the percentages
-are reliable and the absolute counts are approximate. Savings also measure
-**bash output only** — that output is one contributor to input tokens, and
-input tokens are one part of the bill, so "up to 90%" never means 90% off the
-bill. Judge RTK by its net effect on your context: `rtk gain --history` for
-what paid off, `rtk gain --recalls` for what compression cost you back.
+- **High `--history` savings on noisy commands** → keep wrapping; **low/zero**
+  → run raw and stop wrapping.
+- **Immediate raw re-run after `rtk`** → net loss; stop wrapping that command.
+- **`rtk discover`** surfaces high-volume noisy wins — better than blanket
+  wrapping.
+- **Estimates only:** RTK estimates tokens as `bytes / 4` (reliable ratios,
+  approximate counts) on **bash output only** — never 90% off the total bill.
+  Balance `rtk gain --history` against `rtk gain --recalls`.
 
 ## Common Workflows
 
-### Inspect a failing test
 ```bash
-rtk go test ./... -run TestName -v
+rtk go test ./... -run TestName -v     # Inspect failing tests
 rtk pytest -q -k test_name
-```
-
-### Review changes before commit (skim → wrap)
-```bash
-rtk git diff
-rtk git diff --cached
-```
-
-### Apply or export a diff (exact → raw)
-```bash
-git diff > change.patch        # raw: bytes must be exact
-git apply change.patch
-```
-
-### Search for a symbol or pattern
-```bash
-rtk grep -rn "TODO|FIXME" .            # plain grep flags; -r walks directories
-rtk rg "func HandleRequest" --type go  # ripgrep flags (--type, -g) need rtk rg
-# Need exact line:content for an edit? Use the native Grep tool instead.
-```
-
-### Check project health
-```bash
-rtk go vet ./...
-rtk golangci-lint run
-rtk ruff check .
+rtk git diff && rtk git diff --cached  # Skim changes before commit
+git diff > change.patch && git apply change.patch # Export/apply patch (raw)
+rtk grep -rn "TODO|FIXME" .            # Survey matches (native Grep for exact edit lines)
+rtk rg "func HandleRequest" --type go  # ripgrep flags need rtk rg
+rtk go vet ./... && rtk golangci-lint run && rtk ruff check . # Project health
 ```
 
 ## Options
 
 ```bash
--v, --verbose        # Verbosity level (-v, -vv, -vvv) — only before the subcommand
+-v, --verbose        # Verbosity (-v, -vv, -vvv) — before the subcommand only
 --skip-env           # Set SKIP_ENV_VALIDATION=1 for child processes
--h, --help           # RTK's own surface; proxied subcommands hand -h to the wrapped tool
+-h, --help           # RTK help; proxied subcommands pass -h to the wrapped tool
 ```
-
-`--ultra-compact` is not an option on 1.1.0 — the 1.0.0 breaking change removed
-it, and passing it fails.

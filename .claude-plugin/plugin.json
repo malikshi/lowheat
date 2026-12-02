@@ -1,0 +1,22 @@
+{
+  "name": "lowheat",
+  "version": "1.0.0",
+  "description": "Cross-agent operating contract, workflow skills, and verification subagents for software engineering and general work.",
+  "author": {
+    "name": "malikshi",
+    "url": "https://github.com/malikshi"
+  },
+  "homepage": "https://github.com/malikshi/lowheat",
+  "repository": "https://github.com/malikshi/lowheat",
+  "license": "MIT",
+  "keywords": [
+    "agents",
+    "skills",
+    "workflow",
+    "code-review",
+    "engineering",
+    "subagents",
+    "codedna"
+  ],
+  "skills": "./.agents/skills"
+}

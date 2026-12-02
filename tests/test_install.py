@@ -2,12 +2,13 @@
 
 exports: class ConflictGuardTestCase | class DryRunTestCase | class GrokRulesTestCase | class InstallerTestCase | class MirrorTestCase | class ProjectScopeTestCase
 used_by: none
-rules:   Load install.py by file path — the repo root is not a package. Every case runs against a temporary home or root so a test never rewrites real harness configs, and every emitted link must resolve to the contract source or the skill source. The contract is thin and names companions by filename, so the cases assert those files ship beside it and no `@` import is required. Directory comparisons ignore Python bytecode caches.
-agent:   fx | unknown | 2026-11-05 | unknown | covered --check clean/stale states and refresh of a stale copied skill
+rules:   Load install.py by file path — the repo root is not a package. Every case runs against a temporary home or root so a test never rewrites real harness configs, and every emitted link must resolve to the contract source or the skill source. The contract is thin and names companions by filename, so the cases assert those files ship beside it and no `@` import is required. Directory comparisons ignore Python bytecode caches. Sync and `--check` coverage verifies all 8 contract mirrors, sibling skill companions, Claude plugin agent renders, and 1-level nested YAML frontmatter validation.
 agent:   gemini-4-carbon | google | 2026-11-24 | unknown | covered agy: both ~/.gemini/config rule names, its skills dir, and the project alias
 agent:   gemini-4-neon | google | 2026-11-26 | d7bcc136-70e7-4923-8114-ec7f030fb78d | updated multi-skill install test to use temporary skill fixtures after retiring delete-comment
 agent:   gemini-4-neon | google | 2026-11-27 | eec2bc8a-0dbb-4284-b7f1-f972f688df68 | verified all 4 canonical agents (RO/RW) and all 4 repo skills install across harnesses
 agent:   gemini-4-carbon | google | 2026-11-27 | 9ec49824-9829-4aa5-b278-4928d5702b9c | added skill manifest frontmatter validation tests
+agent:   gemini-4-neon | google | 2026-12-03 | bcc23aea-cf9e-4fae-9fa3-93db28d164e6 | covered 8-file contract mirrors, sync_skill_companions, sync_plugin_agents, nested YAML frontmatter, stale plugin-agent --check, and non-UTF-8 target handling
+message: Kept above the 800-line soft ceiling as one cohesive installer test suite until suite reorganization.
 """
 
 from __future__ import annotations
@@ -310,6 +311,26 @@ class InstallerTestCase(unittest.TestCase):
 
         self.assertEqual(1, code)
         self.assertIn("stale", stderr.getvalue())
+
+    def test_check_reports_stale_plugin_agents_without_rewriting(self) -> None:
+        plugin_agents = self.home / "plugin-agents"
+        with mock.patch.object(install, "PLUGIN_AGENTS_DIR", plugin_agents):
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(0, install.main(["--home", str(self.home), "--harness", "claude"]))
+                self.assertEqual(
+                    0,
+                    install.main(["--home", str(self.home), "--harness", "claude", "--check"]),
+                )
+            drifted = plugin_agents / "reviewer.md"
+            drifted.write_text("DRIFTED PLUGIN AGENT\n", encoding="utf-8")
+            stderr = io.StringIO()
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(stderr):
+                code = install.main(["--home", str(self.home), "--harness", "claude", "--check"])
+
+        self.assertEqual(1, code)
+        self.assertIn("stale", stderr.getvalue())
+        self.assertIn("plugin-agents", stderr.getvalue())
+        self.assertEqual("DRIFTED PLUGIN AGENT\n", drifted.read_text(encoding="utf-8"))
 
     def test_project_scope_does_not_assume_a_project_agent_dir(self) -> None:
         plans = install.plan_project(self.home)
@@ -785,6 +806,40 @@ class InstallerTestCase(unittest.TestCase):
         self.assertEqual(1, code)
         self.assertIn("frontmatter", stderr.getvalue())
 
+    def test_nested_yaml_frontmatter_metadata_and_malformed_nested_blocks(self) -> None:
+        valid_dir = self.home / "good-skills" / "nested-skill"
+        valid_dir.mkdir(parents=True)
+        valid_manifest = valid_dir / "SKILL.md"
+        valid_manifest.write_text(
+            '---\nname: nested-skill\ndescription: Use when validating nested metadata.\n'
+            'license: MIT\nmetadata:\n  author: malikshi\n\n  version: "1.0.0"\n---\n# Body\n',
+            encoding="utf-8",
+        )
+        install.validate_skill(valid_manifest)
+        fields, _ = install._parse_frontmatter(valid_manifest)
+        self.assertEqual("malikshi", fields.get("metadata.author"))
+        self.assertEqual("1.0.0", fields.get("metadata.version"))
+
+        base = "---\nname: bad-skill\ndescription: Use when testing.\n"
+        malformed = {
+            "non-key-prose": base + "metadata:\n  just indented prose\n---\n# Body\n",
+            "inconsistent-indent": base + 'metadata:\n  author: malikshi\n    version: "1.0.0"\n---\n# Body\n',
+            "unquoted-colon-nested": base + "metadata:\n  note: error: boom\n---\n# Body\n",
+            "empty-nested-before-key": base + "metadata:\n\nlicense: MIT\n---\n# Body\n",
+            "trailing-blank-before-key": base + "metadata:\n  author: malikshi\n\nlicense: MIT\n---\n# Body\n",
+            "nested-description-before-key": "---\nname: bad-skill\ndescription:\n  sub: val\nlicense: MIT\n---\n# Body\n",
+            "tab-indent": base + "metadata:\n\tauthor: malikshi\n---\n# Body\n",
+            "mixed-tab-indent": base + 'metadata:\n  author: malikshi\n\tversion: "1.0.0"\n---\n# Body\n',
+        }
+        for label, content in malformed.items():
+            bad_dir = self.home / "bad-nested" / label / "bad-skill"
+            bad_dir.mkdir(parents=True)
+            manifest = bad_dir / "SKILL.md"
+            manifest.write_text(content, encoding="utf-8")
+            with self.subTest(case=label):
+                with self.assertRaises(ValueError):
+                    install.validate_skill(manifest)
+
     def test_apply_creates_links_that_resolve_to_the_contract(self) -> None:
         plan = install.plan_harnesses(self.home)["claude"]
 
@@ -828,36 +883,38 @@ class GrokRulesTestCase(unittest.TestCase):
 
 
 class MirrorTestCase(unittest.TestCase):
+    _CONTRACT_MIRROR_PAIRS = (
+        ("AGENTS.md", "contract.md"),
+        ("codedna.md", "codedna.md"),
+        ("RTK.md", "commands.md"),
+        ("semble.md", "semble.md"),
+        ("caveman.md", "caveman.md"),
+        ("ponytail.md", "ponytail.md"),
+        ("loop.md", "loop.md"),
+        ("review.md", "review.md"),
+    )
+
     def test_mirrors_generate_byte_identical_to_their_sources(self) -> None:
         skill = Path(tempfile.mkdtemp()) / "agents-contract"
         self.addCleanup(lambda: __import__("shutil").rmtree(skill.parent, ignore_errors=True))
         targets = install.sync_contract_mirror(install.CONTRACT_DIR, skill)
 
         self.assertEqual(
-            [
-                skill / "references" / "contract.md",
-                skill / "references" / "codedna.md",
-                skill / "references" / "commands.md",
-            ],
+            [skill / "references" / dest for _, dest in self._CONTRACT_MIRROR_PAIRS],
             [path for path, _ in targets],
         )
         self.assertTrue(all(action == "wrote" for _, action in targets), targets)
-        for source, (target, _) in zip(
-            ("AGENTS.md", "codedna.md", "RTK.md"), targets, strict=True
-        ):
+        for (source, _), (target, _) in zip(self._CONTRACT_MIRROR_PAIRS, targets, strict=True):
             self.assertEqual((install.CONTRACT_DIR / source).read_bytes(), target.read_bytes())
 
     def test_checked_in_mirrors_match_their_sources(self) -> None:
-        for source, mirror in (
-            ("AGENTS.md", "contract.md"),
-            ("codedna.md", "codedna.md"),
-            ("RTK.md", "commands.md"),
-        ):
-            self.assertEqual(
-                (install.CONTRACT_DIR / source).read_bytes(),
-                (install.SKILL_DIR / "references" / mirror).read_bytes(),
-                mirror,
-            )
+        for source, mirror in self._CONTRACT_MIRROR_PAIRS:
+            with self.subTest(mirror=mirror):
+                self.assertEqual(
+                    (install.CONTRACT_DIR / source).read_bytes(),
+                    (install.SKILL_DIR / "references" / mirror).read_bytes(),
+                    mirror,
+                )
 
     def test_a_dry_run_writes_no_mirror_and_reports_the_action(self) -> None:
         skill = Path(tempfile.mkdtemp()) / "agents-contract"
@@ -892,6 +949,70 @@ class MirrorTestCase(unittest.TestCase):
 
         rerun = install.sync_agent_references(install.AGENTS_DIR, team_skill)
         self.assertTrue(all(action == "unchanged" for _, action in rerun), rerun)
+
+    def test_skill_companions_sync_all_sibling_references_byte_identically(self) -> None:
+        skills_dir = Path(tempfile.mkdtemp()) / "skills"
+        self.addCleanup(lambda: __import__("shutil").rmtree(skills_dir.parent, ignore_errors=True))
+        expected = {
+            skills_dir / "agent-teams" / "references" / "loop.md": install.CONTRACT_DIR / "loop.md",
+            skills_dir / "agent-teams" / "references" / "review.md": install.CONTRACT_DIR / "review.md",
+            skills_dir / "ship-check" / "references" / "review.md": install.CONTRACT_DIR / "review.md",
+            skills_dir / "session-continuity" / "references" / "loop.md": install.CONTRACT_DIR / "loop.md",
+            **{
+                skills_dir / "ship-check" / "references" / source.name: source
+                for source in sorted(install.AGENTS_DIR.glob("*.md"))
+            },
+        }
+
+        dry = install.sync_skill_companions(install.CONTRACT_DIR, install.AGENTS_DIR, skills_dir, dry_run=True)
+        self.assertEqual(set(expected), {path for path, _ in dry})
+        self.assertTrue(all(action == "wrote" for _, action in dry), dry)
+        for path, _ in dry:
+            self.assertFalse(path.exists(), path)
+
+        written = install.sync_skill_companions(install.CONTRACT_DIR, install.AGENTS_DIR, skills_dir)
+        self.assertEqual(set(expected), {path for path, _ in written})
+        self.assertTrue(all(action == "wrote" for _, action in written), written)
+        for target, source in expected.items():
+            self.assertEqual(source.read_bytes(), target.read_bytes(), target)
+
+        rerun = install.sync_skill_companions(install.CONTRACT_DIR, install.AGENTS_DIR, skills_dir)
+        self.assertTrue(all(action == "unchanged" for _, action in rerun), rerun)
+
+    def test_plugin_agents_sync_renders_claude_format_and_tracks_drift(self) -> None:
+        plugin_agents = Path(tempfile.mkdtemp()) / "agents"
+        self.addCleanup(lambda: __import__("shutil").rmtree(plugin_agents.parent, ignore_errors=True))
+        sources = sorted(install.AGENTS_DIR.glob("*.md"))
+        expected_names = [source.name for source in sources]
+
+        dry = install.sync_plugin_agents(install.AGENTS_DIR, plugin_agents, dry_run=True)
+        self.assertEqual(expected_names, [path.name for path, _ in dry])
+        self.assertTrue(all(action == "wrote" for _, action in dry), dry)
+        for path, _ in dry:
+            self.assertFalse(path.exists(), path)
+
+        written = install.sync_plugin_agents(install.AGENTS_DIR, plugin_agents)
+        self.assertTrue(all(action == "wrote" for _, action in written), written)
+        for source in sources:
+            expected = install.render_agent(source, "claude").encode("utf-8")
+            self.assertEqual(expected, (plugin_agents / source.name).read_bytes(), source.name)
+
+        rerun = install.sync_plugin_agents(install.AGENTS_DIR, plugin_agents)
+        self.assertTrue(all(action == "unchanged" for _, action in rerun), rerun)
+
+        drifted = plugin_agents / "reviewer.md"
+        drifted.write_text("DRIFTED\n", encoding="utf-8")
+        dry_drift = dict(install.sync_plugin_agents(install.AGENTS_DIR, plugin_agents, dry_run=True))
+        self.assertEqual("replaced", dry_drift[drifted])
+        self.assertEqual("DRIFTED\n", drifted.read_text(encoding="utf-8"))
+
+        fixed = dict(install.sync_plugin_agents(install.AGENTS_DIR, plugin_agents))
+        self.assertEqual("replaced", fixed[drifted])
+        self.assertEqual(
+            install.render_agent(install.AGENTS_DIR / "reviewer.md", "claude").encode("utf-8"),
+            drifted.read_bytes(),
+        )
+        self.assertEqual([], install.sync_plugin_agents(plugin_agents / "missing", plugin_agents))
 
 
 class ProjectScopeTestCase(unittest.TestCase):
@@ -1205,6 +1326,34 @@ class ConflictGuardTestCase(unittest.TestCase):
         self.assertEqual(1, code_force)
         self.assertIn("symlinked directory", stderr_force.getvalue())
         self.assertEqual([], list(outside_dir.iterdir()))
+
+    def test_non_utf8_agent_and_rules_targets_refuse_conflict_and_replace_with_force(self) -> None:
+        home = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: __import__("shutil").rmtree(home, ignore_errors=True))
+        agent = home / ".claude" / "agents" / "reviewer.md"
+        agent.parent.mkdir(parents=True)
+        agent.write_bytes(b"\xff\xfe\x00binary")
+
+        stderr = io.StringIO()
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(stderr):
+            self.assertEqual(1, install.main(["--home", str(home), "--harness", "claude"]))
+            self.assertEqual(1, install.main(["--home", str(home), "--harness", "claude", "--check"]))
+        self.assertIn("refusing to overwrite", stderr.getvalue())
+        self.assertEqual(b"\xff\xfe\x00binary", agent.read_bytes())
+
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(0, install.main(["--home", str(home), "--harness", "claude", "--force", "--dry-run"]))
+            self.assertEqual(0, install.main(["--home", str(home), "--harness", "claude", "--force"]))
+        self.assertIn("independent code reviewer", agent.read_text(encoding="utf-8"))
+
+        grok_rule = self.root / ".grok" / "rules" / "RTK.md"
+        grok_rule.parent.mkdir(parents=True)
+        grok_rule.write_bytes(b"\xff\xfe\x00rule")
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(1, install.main(["--scope", "project", "--root", str(self.root), "--harness", "grok"]))
+            self.assertEqual(0, install.main(["--scope", "project", "--root", str(self.root), "--harness", "grok", "--force", "--dry-run"]))
+            self.assertEqual(0, install.main(["--scope", "project", "--root", str(self.root), "--harness", "grok", "--force"]))
+        self.assertIn("Rust Token Killer", grok_rule.read_text(encoding="utf-8"))
 
     def apply(self) -> None:
         install.main(["--scope", "project", "--root", str(self.root)])

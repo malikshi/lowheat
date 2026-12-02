@@ -1,124 +1,76 @@
 # lowheat
 
-Minimal agent-operations bootstrap — a thin cross-agent contract in
-`contract/AGENTS.md`, with detailed references loaded on demand.
+Cross-agent operating contract, workflow skills, and verification subagents for
+**both software engineering and general work** (research, writing, analysis,
+planning, operations). A thin core in `contract/AGENTS.md` loads detailed
+companions on demand, defaults to **concise plain prose** with an optional
+`caveman` terse reply mode, and runs instruction-only with zero shell hooks.
 
-## Layout
+## Installation
 
-| Path | Purpose |
-|---|---|
-| `install.py` | Adapter-driven installer — links or copies the contract, companions, aliases, and skill, and renders the review subagents into each harness's own agent format |
-| `contract/AGENTS.md` | Canonical thin contract — operating principles, Work Loop, engineering standards, execution & delivery, environment |
-| `contract/codedna.md` | Full CodeDNA convention — module headers, function annotations, inline rules, checker behaviour, comment audit |
-| `contract/RTK.md` | RTK command reference — decision rule, fidelity zones, and the full CLI catalogue |
-| `contract/semble.md` | Semble code-search reference — discovery ladder, CLI verbs, MCP fallback, caveats |
-| `contract/caveman.md` | Caveman reply-mode reference — voice rules, modes, commit and review formats, optional layer |
-| `contract/ponytail.md` | Ponytail posture reference — ladder, never-cut list, shortcut and disclosure conventions |
-| `contract/loop.md` | Unit-loop companion — machine check, unit cards, bounded retries, deterministic merge, failure returns, undo gates |
-| `contract/review.md` | Review companion — agreement engine, five-element refutation, finding report, fresh independent rounds, triage, stopping rule |
-| `contract/agents/reviewer.md` | Canonical ship-gate subagent definition (`read-only`) — never saw the build, owns the verdict; rendered per harness by `install.py` |
-| `contract/agents/review-finder.md` | Canonical one-flow defect-hunt subagent (`read-only`) — dispatched once per complete flow during fan-out; rendered per harness |
-| `contract/agents/builder.md` | Canonical autonomous unit implementer (`workspace-write`) — executes one bounded unit card inside `WRITES:` with TDD, never commits; rendered per harness |
-| `contract/agents/auditor.md` | Canonical repo/spec specialist (`read-only`) — `intended-vs-implemented`, `security-static`, `performance-static`, and `release-gate` checks; rendered per harness |
-| `contract/aider.conf.yml` | Aider config that reads the project `CONVENTIONS.md` alias |
-| `contract/continue.md` | Continue project rule that points at `AGENTS.md` and its companions |
-| `.agents/skills/agents-contract/SKILL.md` | Mandatory session-bootstrap skill and orchestration router across companions, workflow skills, and canonical subagents |
-| `.agents/skills/agent-teams/SKILL.md` | Autonomous native subagent delegation, context firewall, mechanical `WRITES:` gates, and 3-model verification panels |
-| `.agents/skills/ship-check/SKILL.md` | Autonomous shipping pipeline with read-only vs write stage routing (docs, derived tests, static audits, bounded remediation, `GO`/`NO-GO` Ship Packet) |
-| `.agents/skills/session-continuity/SKILL.md` | Autonomous in-flight tracking, verified git resume, handover packets, and step-7 retro into `RULES.md`/CodeDNA without tracked ledgers |
-| `.agents/skills/agents-contract/references/contract.md` | Byte-identical mirror of `contract/AGENTS.md`, written by `install.py` (do not edit directly) |
-| `.agents/skills/agents-contract/references/codedna.md` | Byte-identical mirror of `contract/codedna.md`, written by `install.py` (do not edit directly) |
-| `.agents/skills/agents-contract/references/commands.md` | Byte-identical mirror of `contract/RTK.md`, written by `install.py` (do not edit directly) |
-| `.agents/skills/agents-contract/scripts/codedna_check.py` | CodeDNA checker — L1 header drift + out-of-contract comment content, 98 file suffixes, line-numbered (read-only). Skips tool-owned directories (`.claude`, `.codex`, `.commandcode`, editors) at any depth below the scanned path; `--exclude NAME` skips one more |
-| `docs/adr/` | Decision Records moved out of comments — one decision per file, `0000-template.md` to start |
-| `tests/test_codedna_check.py` | Tests for the checker (`python3 -m pytest tests`) |
-| `tests/test_install.py` | Tests for the adapter registry, per-harness install shapes, Grok rules rendering, skill links, and all three mirrors |
-| `tests/test_docs.py` | Tests for contract thinness, version line, named companions, skill mirrors, and reference paths |
-| `HARNESSES.md` | Supported harnesses, install surfaces, verified versions, and smoke-test status |
-| `bench/discovery_tokens.py` | Code-discovery token benchmark — semble vs `rtk grep` vs native grep+read (`python3 bench/discovery_tokens.py <corpus>`) |
-| `tests/test_discovery_tokens.py` | Tests for the benchmark helpers |
-| `pyproject.toml` | pytest paths and the 80% coverage floor |
-| `LICENSE` | MIT |
+Install through any of the four production channels — all four draw from the
+same canonical `contract/` sources and `.agents/skills/` tree:
 
-## Contract structure
+### 1. Skills CLI (`skills.sh` / Agent Skills — any compatible agent)
 
-`contract/AGENTS.md` is the thin cross-agent core. Its six top-level sections:
+```bash
+npx skills add malikshi/lowheat                           # all 4 self-contained skills
+npx skills add malikshi/lowheat --skill agents-contract   # or pick individual skills
+```
 
-| Section | Covers |
-|---|---|
-| How to use this file | Task → section/skill/subagent router, companion table, canonical subagent dispatch, precedence, session bootstrap, staleness check |
-| Operating Principles | Task sizing, think before coding, smallest change, verify don't assume, context curation, confusion protocol, operations discipline |
-| The Work Loop | 7-step delivery loop, each ending with a verify gate, plus the required compliance record; unit mechanics in `loop.md` |
-| Engineering Standards | Definition of Done, Verification, Coding Style, CodeDNA summary, Testing Requirements, Security Guidelines |
-| Execution & Delivery | Command Style, Communication Style, Git Workflow, Code Review Standards |
-| Environment & Source Repositories | Installed plugins / skills, knowledge capture, sources |
+Every skill under `.agents/skills/` (`agents-contract`, `agent-teams`,
+`ship-check`, `session-continuity`) bundles the exact companion and subagent
+role references it routes to under `references/`, so full or single-skill
+installs work standalone with zero dead links.
 
-The companions hold the detail the core points to: `codedna.md` for annotations,
-`RTK.md` for command fidelity and catalogue, `semble.md` for discovery,
-`caveman.md` for reply modes, `ponytail.md` for scope discipline, `loop.md` for
-the unit-level execution loop, and `review.md` for review and ship gates.
+### 2. Claude Code Plugin (skills + 4 rendered subagents, zero hooks)
 
-## Canonical subagents
+One-step install inside Claude Code:
 
-Autonomous delegation, audits, and independent review run on the harness's own
-subagents, never on a second CLI. `contract/agents/` holds four canonical
-markdown definitions — `reviewer` (`read-only`), `review-finder` (`read-only`),
-`auditor` (`read-only`), and `builder` (`workspace-write`) — and `install.py`
-renders each into the shape and access profile the harness loads:
+```text
+/plugin install lowheat --marketplace malikshi/lowheat
+```
 
-| Harness | Agent directory | File shape (`read-only` / `workspace-write`) |
-|---|---|---|
-| Claude Code | `~/.claude/agents/` | frontmatter comma tool list (`Bash, Read, Grep, Glob` vs `+ Edit, Write`) |
-| Codex | `~/.codex/agents/` | TOML with `developer_instructions` and `sandbox_mode = "read-only"` or `"workspace-write"` |
-| Command Code | `~/.commandcode/agents/` | frontmatter tool ids (read-only vs `+ write_file, edit_file`) |
-| Grok | `~/.grok/agents/` | frontmatter YAML `tools:` (`bash, read_file, grep_search, list_dir` + `disallowedTools: [search_replace]` vs `+ search_replace`) |
-| OpenCode, Kilo | `~/.config/{opencode,kilo}/agents/` | `mode: subagent` plus permission block (`edit: deny` vs `edit: allow`) |
-| Factory Droid | `~/.factory/droids/` | frontmatter `tools:` array (`Read, LS, Grep, Glob, Execute` vs `+ Edit, Create`) |
-| Gemini CLI | `~/.gemini/agents/` | YAML tool list (`run_shell_command, read_file` vs `+ write_file, replace`) |
+Or add the marketplace first and install by name:
 
-Read-only verification (`reviewer`, `review-finder`, and `auditor`) can be
-widened to a model panel: the same definition body and the same brief
-dispatched to three models in one turn with per-run model overrides, never by
-pinning `model:` in a rendered definition (which would collapse the panel to
-that one model). `builder` runs single-model per unit card on strictly disjoint
-`WRITES:` paths. `review.md` → Model panel and `.agents/skills/agent-teams/SKILL.md`
-hold the rules for dispatch, isolation, reading the spread, and counting a panel
-as one round.
+```text
+/plugin marketplace add malikshi/lowheat
+/plugin install lowheat@lowheat
+```
 
-Read-only shapes grant no edit or write tool, and how far that is enforced
-differs per harness (`HARNESSES.md` → "How far a `read-only` profile is
-enforced"). Codex adds a real sandbox; Grok enforces its `tools:` allowlist but
-fails open when it cannot map an id, so the rendered list uses Grok's own names
-(`bash`, `read_file`, `grep_search`, `list_dir`) plus `disallowedTools:
-[search_replace]` — a stale `tools: shell_command, read_file, grep, glob` header
-silently leaves `write_file` available. Factory Droid takes a category string or
-an array, never a comma-separated string: the array is `Read, LS, Grep, Glob,
-Execute`, because the built-in `read-only` category omits `Execute` and a
-reviewer needs shell for `git log`/`git diff`. That trades Factory's "never
-above Low autonomy" clamp for a reviewer that can read a git range; `Execute`
-is unsandboxed there, so writes stay instruction-only. `workspace-write` shapes
-grant file edit/write tools for bounded `builder` units while the agent body
-forbids git commits, pushes, and edits outside `WRITES:`. OpenCode and Kilo set
-`edit: deny` with `bash: allow`, so shell writes are unsandboxed there. Where
-shell is unsandboxed, the agent body's instruction is the control and a round
-names which controls were enforced vs instruction-only. Agents are written,
-never linked: the bytes differ per harness, and they are a user-scope surface —
-no project agent directory is assumed; `install.py` also mirrors all four
-canonical bodies into `.agents/skills/agent-teams/references/` so harnesses
-without an agent directory (`agy`, Pi, Cline, `fx`) still have byte-identical
-role definitions on disk. A file whose instructions you edited, or whose
-frontmatter you extended, belongs to you and is refused unless `--force`; a
-header-only difference from an earlier release upgrades in place, and the
-refusal message says so.
+Local testing and validation from a checkout:
 
-## Bootstrapping
+```bash
+claude --plugin-dir .
+claude plugin validate --strict .
+```
+
+The Claude Code plugin loads all 4 skills from `.agents/skills` and the 4
+Claude-rendered subagents (`agents/{reviewer,review-finder,auditor,builder}.md`)
+with zero hooks.
+
+### 3. Codex Plugin (skills + runtime role references, zero hooks)
+
+```bash
+codex plugin marketplace add https://github.com/malikshi/lowheat
+codex plugin add lowheat@lowheat
+```
+
+The Codex plugin loads all 4 skills from `.agents/skills/` and bundled runtime
+role bodies under `agent-teams/references/*.md` (and `ship-check/references/*.md`)
+with zero hooks. Run `python3 install.py --harness codex` if you also want
+native `~/.codex/agents/*.toml` subagents (`sandbox_mode = "read-only"` /
+`"workspace-write"`) and `~/.codex/AGENTS.md`.
+
+### 4. Full 26-Harness Contract Installer (`python3 install.py`)
+
+Clone the repo to wire the full contract, companions, aliases, skills, and
+per-harness rendered subagents into any of the 26 supported harnesses:
 
 ```bash
 git clone https://github.com/malikshi/lowheat.git lowheat
 cd lowheat
 ```
-
-## Installation
 
 One command wires the contract into every harness, with no hand-copied files:
 
@@ -144,13 +96,13 @@ scope copies.
 | Codex | `~/.codex/AGENTS.md`, companions, `skills/*`, `agents/*.toml` | `AGENTS.md`, companions |
 | Command Code | `~/.commandcode/AGENTS.md`, companions, `skills/*`, `agents/*` | `AGENTS.md`, companions |
 | Grok | `~/.grok/AGENTS.md`, `~/.grok/rules/*.md`, `skills/*`, `agents/*` | `AGENTS.md`, companions, `.grok/rules/*.md` |
-| OpenCode | `~/.config/opencode/AGENTS.md`, companions, `agents/*` | `AGENTS.md`, companions |
+| OpenCode | `~/.config/opencode/AGENTS.md`, companions, `agents/*`; `.agents/skills` fallback | `AGENTS.md`, companions |
 | Factory Droid | `~/.factory/AGENTS.md`, companions, `skills/*`, `droids/*` | `AGENTS.md`, companions |
-| Kilo | `~/.config/kilo/AGENTS.md`, companions, `agents/*` | `AGENTS.md`, companions |
+| Kilo | `~/.config/kilo/AGENTS.md`, companions, `agents/*`; `.agents/skills` fallback | `AGENTS.md`, companions |
 | Pi | `~/.pi/agent/AGENTS.md`, companions, `skills/*` | `AGENTS.md`, companions |
 | Central `.agents` | `~/.agents/AGENTS.md`, companions, `skills/*` | `AGENTS.md`, companions |
 | Cline | `~/.agents/AGENTS.md`, companions, `skills/*` | `AGENTS.md`, companions |
-| Gemini CLI | `~/.gemini/GEMINI.md`, companions, `agents/*` | `GEMINI.md`, companions |
+| Gemini CLI | `~/.gemini/GEMINI.md`, companions, `agents/*`; `.agents/skills` fallback | `GEMINI.md`, companions |
 | Antigravity CLI (`agy`) | `~/.gemini/config/{AGENTS,GEMINI}.md`, companions, `skills/*` | `AGENTS.md`, companions. No `GEMINI.md` copy: `agy` caps each rule file at 24,000 bytes and shares a 20,000-token rules budget (`AGENTS.md` and every companion stay below 24,000 bytes so `AGENTS.md` loads intact without spending the token budget twice) |
 | Crush | `~/.config/crush/CRUSH.md`, companions | `CRUSH.md`, companions |
 | Qwen Code | `~/.qwen/QWEN.md`, companions | `QWEN.md`, companions |
@@ -173,7 +125,7 @@ Every other adapter receives the seven companions beside the contract or alias;
 `AGENTS.md` names them by bare filename for on-demand reads.
 
 **User scope normally links; project scope copies.** A user install symlinks the
-contract, companions, and skill, so a `git pull` in the checkout re-syncs what
+contract, companions, and skills, so a `git pull` in the checkout re-syncs what
 every harness reads; Grok's rules directory is refreshed on each installer run.
 `fx` is the exception: it refuses symlinked instructions and linked skill
 directories, so its adapter writes regular files and a real skill copy. A project
@@ -210,12 +162,13 @@ safety and the user's current request stay above it.
 
 ### Verifying installed surfaces
 
-A user install is a snapshot: editing `contract/` or the skill leaves every
+A user install is a snapshot: editing `contract/` or the skills leaves every
 installed copy stale until the installer runs again. `Contract-Version` carries
 a date and a revision (`YYYY-MM-DD.N`); bump the revision for every change to
 any installed surface, companions included. `--check` compares bytes, so it
-also catches companion drift that a version comparison misses. `--check` is
-read-only and exits 1 on any missing, stale, or conflicting selected path:
+also catches companion, mirror, and plugin-agent drift that a version comparison
+misses. `--check` is read-only and exits 1 on any missing, stale, or
+conflicting selected path:
 
 ```bash
 python3 install.py --check --harness fx    # exit 0 = matches, 1 = drift
@@ -235,14 +188,32 @@ symlink or `~/.fx/skills/delete-comment` copy from earlier installs manually.
 
 ### Keeping the mirrors in sync
 
-`references/contract.md` is written by `install.py` from `contract/AGENTS.md`,
-`references/codedna.md` from `contract/codedna.md`, `references/commands.md`
-from `contract/RTK.md`, and `.agents/skills/agent-teams/references/*.md` from
-`contract/agents/*.md`, on every run; do not edit the copies by hand. Edit the
-source under `contract/`, then re-run the installer.
-To verify without writing:
+`contract/` is the single source of truth. On every run, `install.py`
+mechanically syncs all standalone skill `references/*.md` mirrors and Claude
+Code plugin `agents/*.md` renders:
+
+- `.agents/skills/agents-contract/references/` — `contract.md` (from
+  `contract/AGENTS.md`), `commands.md` (from `contract/RTK.md`), and
+  `codedna.md`, `semble.md`, `caveman.md`, `ponytail.md`, `loop.md`, `review.md`
+  (from `contract/*.md`)
+- `.agents/skills/agent-teams/references/` — `builder.md`, `auditor.md`,
+  `reviewer.md`, `review-finder.md` (from `contract/agents/*.md`), plus
+  `loop.md` and `review.md`
+- `.agents/skills/ship-check/references/` — `builder.md`, `auditor.md`,
+  `reviewer.md`, `review-finder.md` (from `contract/agents/*.md`), plus
+  `review.md`
+- `.agents/skills/session-continuity/references/` — `loop.md` (from
+  `contract/loop.md`)
+- `agents/*.md` — Claude-rendered subagents (`reviewer.md`, `review-finder.md`,
+  `auditor.md`, `builder.md`) generated from `contract/agents/*.md` for the
+  Claude Code plugin
+
+Do not edit skill `references/*.md` copies or `agents/*.md` by hand. Edit the
+source under `contract/`, then re-run `python3 install.py`. To verify without
+writing:
 
 ```bash
+python3 install.py --check
 cmp contract/AGENTS.md .agents/skills/agents-contract/references/contract.md
 cmp contract/codedna.md .agents/skills/agents-contract/references/codedna.md
 cmp contract/RTK.md .agents/skills/agents-contract/references/commands.md
@@ -257,10 +228,10 @@ python3 -m pytest tests
 
 ### Direct download (curl)
 
-Prefer cloning (above) for the full repo; to pull individual files without git.
-Every contract file lives under `contract/` in the repository, so fetch it from
-there and write it where the harness reads it — `AGENTS.md` and the companions
-side by side in the project root, or the companions alone in `.grok/rules/`.
+Prefer the channels above for skills, plugins, or the full repo; to pull
+individual contract files without git, fetch them from `contract/` and write
+them where the harness reads them — `AGENTS.md` and the companions side by side
+in the project root, or the companions alone in `.grok/rules/`.
 
 ```bash
 mkdir -p .grok/rules
@@ -274,6 +245,120 @@ done
 
 That reproduces what `install.py --scope project` does for the contract files,
 so prefer the installer for the per-harness layout and cleanup.
+
+## Layout
+
+| Path | Purpose |
+|---|---|
+| `install.py` | Adapter-driven installer — links or copies the contract, companions, aliases, and skills across 26 harnesses, renders subagents per harness, and syncs skill `references/*.md` mirrors and plugin `agents/*.md` renders |
+| `.claude-plugin/{plugin.json,marketplace.json}` | Claude Code plugin and marketplace manifests — ships `.agents/skills` and `agents/*.md`, zero hooks |
+| `.codex-plugin/plugin.json` | Codex plugin manifest — ships `.agents/skills/` and bundled runtime role references, zero hooks |
+| `.agents/plugins/marketplace.json` | Codex plugin marketplace catalog entry for `lowheat` |
+| `agents/*.md` | Claude-rendered subagents (`reviewer`, `review-finder`, `auditor`, `builder`) synced by `install.py` from `contract/agents/*.md` (do not edit directly) |
+| `contract/AGENTS.md` | Canonical thin contract for software engineering and general work — operating principles, Work Loop, engineering standards, execution & delivery, environment |
+| `contract/codedna.md` | Full CodeDNA convention — module headers, function annotations, inline rules, checker behaviour, comment audit |
+| `contract/RTK.md` | RTK command reference — decision rule, fidelity zones, and the full CLI catalogue |
+| `contract/semble.md` | Semble code-search reference — discovery ladder, CLI verbs, MCP fallback, caveats |
+| `contract/caveman.md` | Caveman opt-in terse reply-mode reference — voice rules, modes, commit and review formats, optional layer |
+| `contract/ponytail.md` | Ponytail posture reference — ladder, never-cut list, shortcut and disclosure conventions |
+| `contract/loop.md` | Unit-loop companion — machine check, unit cards, bounded retries, deterministic merge, failure returns, undo gates |
+| `contract/review.md` | Review companion — agreement engine, five-element refutation, finding report, fresh independent rounds, triage, stopping rule |
+| `contract/agents/reviewer.md` | Canonical ship-gate subagent definition (`read-only`) — never saw the build, owns the verdict; rendered per harness by `install.py` |
+| `contract/agents/review-finder.md` | Canonical one-flow defect-hunt subagent (`read-only`) — dispatched once per complete flow during fan-out; rendered per harness |
+| `contract/agents/builder.md` | Canonical autonomous unit implementer (`workspace-write`) — executes one bounded unit card inside `WRITES:` with TDD or rubric checks, never commits; rendered per harness |
+| `contract/agents/auditor.md` | Canonical repo/spec specialist (`read-only`) — `intended-vs-implemented`, `security-static`, `performance-static`, and `release-gate` checks; rendered per harness |
+| `contract/aider.conf.yml` | Aider config that reads the project `CONVENTIONS.md` alias |
+| `contract/continue.md` | Continue project rule that points at `AGENTS.md` and its companions |
+| `.agents/skills/agents-contract/SKILL.md` | Mandatory session-bootstrap skill and orchestration router across companions, workflow skills, and canonical subagents |
+| `.agents/skills/agent-teams/SKILL.md` | Autonomous native subagent delegation, context firewall, mechanical `WRITES:` gates, and 3-model verification panels |
+| `.agents/skills/ship-check/SKILL.md` | Autonomous shipping pipeline with read-only vs write stage routing (docs, derived tests, static audits, bounded remediation, `GO`/`NO-GO` Ship Packet) |
+| `.agents/skills/session-continuity/SKILL.md` | Autonomous in-flight tracking, verified git resume, handover packets, and step-7 retro into `RULES.md`/CodeDNA without tracked ledgers |
+| `.agents/skills/{agents-contract,agent-teams,ship-check,session-continuity}/references/*.md` | Standalone byte-identical mirrors of `contract/*.md` and `contract/agents/*.md`, synced automatically by `install.py` (do not edit directly) |
+| `.agents/skills/agents-contract/scripts/codedna_check.py` | CodeDNA checker — L1 header drift + out-of-contract comment content, 98 file suffixes, line-numbered (read-only). Skips tool-owned directories (`.claude`, `.codex`, `.commandcode`, editors) at any depth below the scanned path; `--exclude NAME` skips one more |
+| `docs/adr/` | Architecture Decision Records — one decision per file, `0000-template.md` to start |
+| `tests/test_codedna_check.py` | Tests for the checker (`python3 -m pytest tests`) |
+| `tests/test_install.py` | Tests for the adapter registry, per-harness install shapes, Grok rules rendering, skill links, plugin agent renders, and all skill mirrors |
+| `tests/test_docs.py` | Tests for contract thinness, version line, named companions, plugin manifests, standalone skill mirrors, and reference paths |
+| `HARNESSES.md` | Supported harnesses, plugin & skills distribution, install surfaces, verified versions, and smoke-test status |
+| `bench/discovery_tokens.py` | Code-discovery token benchmark — semble vs `rtk grep` vs native grep+read (`python3 bench/discovery_tokens.py <corpus>`) |
+| `tests/test_discovery_tokens.py` | Tests for the benchmark helpers |
+| `pyproject.toml` | pytest paths and the 80% coverage floor |
+| `LICENSE` | MIT |
+
+## Contract structure
+
+`contract/AGENTS.md` is the thin cross-agent core for engineering and general
+work. Its six top-level sections:
+
+| Section | Covers |
+|---|---|
+| How to use this file | Task → section/skill/subagent router, companion table, canonical subagent dispatch, precedence, session bootstrap, staleness check |
+| Operating Principles | Task sizing (`trivial`/`small`/`medium`/`large`), think before acting, smallest complete change, verify don't assume, context curation, confusion protocol, operations discipline |
+| The Work Loop | 7-step delivery loop, each ending with a verify gate, plus the required compliance record; unit mechanics in `loop.md` |
+| Engineering Standards | Definition of Done, Verification, Coding Style, CodeDNA summary, Testing Requirements, Security Guidelines (universal verification & accuracy rules apply to general work) |
+| Execution & Delivery | Command Style, Communication Style (concise plain prose default, opt-in `caveman`), Git Workflow, Code Review Standards |
+| Environment & Source Repositories | Installed plugins / skills, knowledge capture, sources |
+
+The companions hold the detail the core points to: `codedna.md` for annotations,
+`RTK.md` for command fidelity and catalogue, `semble.md` for discovery,
+`caveman.md` for the opt-in terse reply mode, `ponytail.md` for scope discipline,
+`loop.md` for the unit-level execution loop, and `review.md` for review and ship
+gates.
+
+## Canonical subagents
+
+Autonomous delegation, audits, and independent review run on the harness's own
+subagents, never on a second CLI. `contract/agents/` holds four canonical
+markdown definitions — `reviewer` (`read-only`), `review-finder` (`read-only`),
+`auditor` (`read-only`), and `builder` (`workspace-write`) — and `install.py`
+renders each into the shape and access profile the harness loads:
+
+| Harness | Agent directory | File shape (`read-only` / `workspace-write`) |
+|---|---|---|
+| Claude Code | `~/.claude/agents/` (or plugin `agents/*.md`) | frontmatter comma tool list (`Bash, Read, Grep, Glob` vs `+ Edit, Write`) |
+| Codex | `~/.codex/agents/` | TOML with `developer_instructions` and `sandbox_mode = "read-only"` or `"workspace-write"` |
+| Command Code | `~/.commandcode/agents/` | frontmatter tool ids (read-only vs `+ write_file, edit_file`) |
+| Grok | `~/.grok/agents/` | frontmatter YAML `tools:` (`bash, read_file, grep_search, list_dir` + `disallowedTools: [search_replace]` vs `+ search_replace`) |
+| OpenCode, Kilo | `~/.config/{opencode,kilo}/agents/` | `mode: subagent` plus permission block (`edit: deny` vs `edit: allow`) |
+| Factory Droid | `~/.factory/droids/` | frontmatter `tools:` array (`Read, LS, Grep, Glob, Execute` vs `+ Edit, Create`) |
+| Gemini CLI | `~/.gemini/agents/` | YAML tool list (`run_shell_command, read_file` vs `+ write_file, replace`) |
+
+Read-only verification (`reviewer`, `review-finder`, and `auditor`) can be
+widened to a model panel: the same definition body and the same brief
+dispatched to three models in one turn with per-run model overrides, never by
+pinning `model:` in a rendered definition (which would collapse the panel to
+that one model). `builder` runs single-model per unit card on strictly disjoint
+`WRITES:` paths. `review.md` → Model panel and `.agents/skills/agent-teams/SKILL.md`
+hold the rules for dispatch, isolation, reading the spread, and counting a panel
+as one round.
+
+Read-only shapes grant no edit or write tool, and how far that is enforced
+differs per harness (`HARNESSES.md` → "How far a `read-only` profile is
+enforced"). Codex adds a real sandbox; Grok enforces its `tools:` allowlist but
+fails open when it cannot map an id, so the rendered list uses Grok's own names
+(`bash`, `read_file`, `grep_search`, `list_dir`) plus `disallowedTools:
+[search_replace]` — a stale `tools: shell_command, read_file, grep, glob` header
+silently leaves `write_file` available. Factory Droid takes a category string or
+an array, never a comma-separated string: the array is `Read, LS, Grep, Glob,
+Execute`, because the built-in `read-only` category omits `Execute` and a
+reviewer needs shell for `git log`/`git diff`. That trades Factory's "never
+above Low autonomy" clamp for a reviewer that can read a git range; `Execute`
+is unsandboxed there, so writes stay instruction-only. `workspace-write` shapes
+grant file edit/write tools for bounded `builder` units while the agent body
+forbids git commits, pushes, and edits outside `WRITES:`. OpenCode and Kilo set
+`edit: deny` with `bash: allow`, so shell writes are unsandboxed there. Where
+shell is unsandboxed, the agent body's instruction is the control and a round
+names which controls were enforced vs instruction-only. Agents are written,
+never linked: the bytes differ per harness, and they are a user-scope surface —
+no project agent directory is assumed; `install.py` also renders Claude's
+plugin copies into `agents/*.md` and mirrors all four canonical bodies into
+`.agents/skills/agent-teams/references/` and `.agents/skills/ship-check/references/`
+so standalone skill installs, Codex plugin installs, and harnesses without an
+agent directory (`agy`, Pi, Cline, `fx`) still have byte-identical role
+definitions on disk. A file whose instructions you edited, or whose frontmatter
+you extended, belongs to you and is refused unless `--force`; a header-only
+difference from an earlier release upgrades in place, and the refusal message
+says so.
 
 ## Required binary: RTK
 
@@ -303,8 +388,9 @@ rtk --version    # should print 1.2.1 or newer — the catalogue is verified aga
 ## Instruction-only enforcement
 
 `AGENTS.md` states the Command Style and discovery rules. No harness hook
-rewrites or refuses a command: the agent must invoke RTK and the semble ladder
-itself. The instructions are the only enforcement surface.
+rewrites or refuses a command — and both the Claude Code and Codex plugins ship
+zero hooks: the agent invokes RTK and the semble ladder itself. The
+instructions are the only enforcement surface.
 
 An older release shipped a contract hook that rewrote shell commands and
 refused native searches. It is gone. Hooks installed by that release point at a
@@ -313,12 +399,15 @@ manually. The deny-budget cache, if present, is `~/.cache/lowheat-hooks`.
 
 ## Optional companions: caveman and ponytail
 
-`caveman.md` and `ponytail.md` are text-level adaptations: `AGENTS.md` already
-carries their rules, so every agent session picks them up with no install.
-Installing the upstream tools adds the slash commands and, for caveman, the
-optional layer that compresses what the agent reads. The contract rules work
-without either install — caveman's CLI is optional and its rules are text;
-ponytail ships as a skill and plugin, not a CLI.
+`AGENTS.md` defaults to **concise plain prose** (answer first, short direct
+sentences, verbatim code/paths/numbers/negations) and already carries
+`ponytail.md`'s scope ladder and `caveman.md`'s **opt-in** terse reply mode
+triggers (`/caveman`, `/caveman ultra`, `/caveman wenyan`; turn off with
+`stop caveman`, `normal mode`, or `/caveman off`). Because both are text-level
+adaptations, every agent session has them available with no extra install.
+Installing the upstream tools adds native slash commands and, for caveman, the
+optional layer that compresses what the agent reads — caveman's CLI is optional
+and its rules are text; ponytail ships as a skill and plugin, not a CLI.
 
 Install (optional):
 
@@ -333,9 +422,8 @@ Install (optional):
 [`semble`](https://github.com/MinishLab/semble) is an MCP code-search server
 that locates code by intent and returns ranked chunks with file and line. It
 is the top rung of the discovery ladder in `AGENTS.md` → Command Style →
-**Tool ladder for code discovery**: semble MCP → semble CLI → `rtk grep` →
-native Grep/Glob. Each absent rung drops to the next; discovery is never
-blocked on an install.
+**Discovery ladder**: semble MCP → semble CLI → `rtk grep` → native Grep/Glob.
+Each absent rung drops to the next; discovery is never blocked on an install.
 
 Semble is a **discovery** aid, not a replacement for the native tools. Use it
 to find *where* something lives, then read that file directly; keep native
@@ -386,10 +474,10 @@ python3 bench/discovery_tokens.py /path/to/repo --query "renew user" --query "vp
 | Source | Contribution |
 |---|---|
 | [`rtk-ai/rtk`](https://github.com/rtk-ai/rtk) | RTK CLI and command catalogue — the token-optimized proxy wrapped by Command Style |
-| [`JuliusBrussee/caveman`](https://github.com/JuliusBrussee/caveman) | Caveman communication mode — terse replies, commit and review formats, optional read-compression layer |
+| [`JuliusBrussee/caveman`](https://github.com/JuliusBrussee/caveman) | Opt-in terse reply mode — caveman replies, commit and review formats, optional read-compression layer (concise plain prose stays the default) |
 | [`DietrichGebert/ponytail`](https://github.com/DietrichGebert/ponytail) | Ponytail laziness ladder — smallest complete change, root-cause fixes, disclosure line |
 | [`jbarbier/CLAUDE.md`](https://github.com/jbarbier/CLAUDE.md) | Operating-contract influence — complete real fixes, search before building, verify before completion |
-| [`multica-ai/andrej-karpathy-skills`](https://github.com/multica-ai/andrej-karpathy-skills) | Karpathy behavioral guidelines — think before coding, simplicity first, surgical changes |
+| [`multica-ai/andrej-karpathy-skills`](https://github.com/multica-ai/andrej-karpathy-skills) | Karpathy behavioral guidelines — think before acting, simplicity first, surgical changes |
 | [`affaan-m/ECC`](https://github.com/affaan-m/ECC) | Rule packs for coding style, security, testing, git workflow, code review |
 | [`phuryn/product-engineering`](https://github.com/phuryn/product-engineering) | `code-review`, `independent-review`, `agent-teams`, `ai-shipping`, and `agent-harness` cores — adapted into autonomous native subagents (`reviewer`, `review-finder`, `builder`, `auditor`) and workflow skills (`agent-teams`, `ship-check`, `session-continuity`) with zero external CLI calls |
 | [`Larens94/codedna`](https://github.com/Larens94/codedna) | CodeDNA source-annotation convention — hand-applied; lowheat ships its own read-only checker |

@@ -1,7 +1,7 @@
 [project]
 name = "lowheat"
-version = "0.0.0"
-description = "Agent-operations contract installer, checker, and benchmark"
+version = "1.0.0"
+description = "Cross-agent operating contract, workflow skills, plugin manifests, installer, and checker"
 requires-python = ">=3.11"
 
 [tool.pytest.ini_options]

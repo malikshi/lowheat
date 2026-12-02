@@ -1,7 +1,8 @@
 # The Loop
 
 Companion to `AGENTS.md` → The Work Loop. This file is the unit-level method
-for multi-unit, risky, or long-running work. `AGENTS.md` stays authoritative,
+for multi-unit, risky, or long-running work — engineering or general
+deliverables (docs, research, analysis, specs). `AGENTS.md` stays authoritative,
 including Precedence, approval gates, and the Commit rule. Step 0 covers Work
 Loop 1; Steps 1–2 cover 2–4; Work Loop step 5 Merge, then review is Steps 3–4;
 Steps 5–7 cover 6–7.
@@ -29,26 +30,28 @@ not kept as a second ledger.
 
 ## Step 0 — Write the check first (Work Loop 1)
 
-Before changing code, write the pass condition as something a program can
-evaluate:
+Before changing code or drafting a deliverable, write the pass condition as
+something a program or explicit rubric can evaluate:
 
 - a command and its expected exit code;
 - a schema or fixture comparison;
 - a diff boundary that names the allowed paths;
-- a lint, format, type, or contract check;
-- for judgment work, an eval or a documented rubric with a pass threshold.
+- a lint, format, type, link, or contract check;
+- for research, writing, or judgment work, source/citation verification, an
+  eval, or a documented rubric with a pass threshold.
 
-For behavior work this is the failing test (RED). For a docs or config change it
-is a syntax, link, marker, or diff check. If no check can be written, stop and
-report `NEEDS_CONTEXT` or name the manual evidence that will settle it.
+For code behavior work this is the failing test (RED). For docs, research,
+analysis, specs, or config it is a syntax, link, citation, rubric, schema,
+marker, or diff check. If no check can be written, stop and report
+`NEEDS_CONTEXT` or name the manual evidence that will settle it.
 
 Record the check in the plan. A check that cannot fail is not a check.
 
 ## Step 1 — Read and split into units (Work Loop 2–3)
 
-Read the files you will touch, their CodeDNA headers, and their tests first,
-then cut the task into the smallest independent units. Every unit carries one
-card:
+Read the files or source material you will touch first (including
+CodeDNA headers and tests for code), then cut the task into the smallest
+independent units. Every unit carries one card:
 
 ```text
 UNIT:    what this unit delivers
@@ -65,7 +68,7 @@ WRITES:  the paths this unit may change
   are independent. "No shared variable" is not enough: shared files, generated
   artifacts, caches, and external state are edges too.
 - A small task is one unit. Do not manufacture a graph for ceremony.
-- Reuse existing code before adding a unit.
+- Reuse existing code, templates, or prior work before adding a unit.
 - Use an isolated context or worktree only for a unit that is independent and
   has a disjoint write set; never isolate a unit that shares files or state.
 
@@ -89,15 +92,15 @@ it if it does not.
   checks) before counting a failed hypothesis. After the third failure, stop:
   report `UNIT`, `VERDICT: FAIL`, `REASON`, `EVIDENCE`, and the proposed new
   plan. Do not retry the same hypothesis.
-- Mechanical docs or formatting units normally need one pass. They also cap at
-  three attempts; after three, report the plan wrong.
+- Mechanical docs, formatting, or general drafting units normally need one pass.
+  They also cap at three attempts; after three, report the plan wrong.
 - Record rejected attempts in the final report and in the `AI-Rejected:` commit
   trailer. Do not create a separate attempt ledger.
 
 ## Step 3 — Merge with code (Work Loop 5)
 
-Merge and compare with scripts, not with model judgment. Spend reasoning only on
-steps that judge or decide.
+Merge and compare with scripts or structured checks where possible, not with
+unverified model judgment. Spend reasoning only on steps that judge or decide.
 
 - Verify mechanically (`git status --porcelain -uall`, `git diff --name-only`)
   that every completed unit stayed strictly inside its assigned `WRITES:`, then
@@ -123,9 +126,10 @@ NEXT:    one concrete changed hypothesis, or a unit-graph change
 
 ## Step 4 — Review the merged result (Work Loop 5)
 
-Run the self-review in `AGENTS.md` → Definition of Done. A shared branch, a
-merge, or a STOP trigger also gets the independent review. Review against the
-unit cards and the check, not against the model's confidence.
+Run the self-review in `AGENTS.md` → Definition of Done (or the deliverable
+rubric and accuracy checks for non-code work). A shared branch, a merge, or a
+STOP trigger also gets the independent review. Review against the unit cards and
+the check, not against the model's confidence.
 
 ## Step 5 — Gate by cost to undo (Work Loop 6)
 
@@ -133,9 +137,9 @@ Sort every remaining change by what it costs to undo:
 
 | Cost | Examples | Action |
 |---|---|---|
-| Cheap and contained | local test, docs, a single reversible edit | Keep after the check passes |
+| Cheap and contained | local test, docs, drafts, a single reversible edit | Keep after the check passes |
 | Reversible but wide | shared files, generated artifacts, schema-compatible changes | Require hard evidence and a written rollback path |
-| Irreversible | migrations, deletes, production data, money, force pushes | Stop and wait for explicit user approval |
+| Irreversible | migrations, deletes, production data, external publishes, money, force pushes | Stop and wait for explicit user approval |
 
 "Ship" here means keep in the working tree after the check passes, not commit or
 push. Commit and push need the approval `AGENTS.md` already requires. Confidence
@@ -170,7 +174,7 @@ pass over the remaining units; "no new evidence" means the same checks fail for
 the same reason and no new hypothesis was tested. Then report once:
 
 ```text
-Changed:    files and behavior
+Changed:    files, deliverables, and behavior
 Checked:    command, exit code, and result
 Rejected:   failed attempts and why they were reverted
 Approval:   irreversible or shared actions still waiting
@@ -178,7 +182,8 @@ Unverified: what remains, and what would settle it
 ```
 
 Do not claim `DONE` while the check is unrun, failing, or unverified. Carry the
-compliance record from `AGENTS.md` in the same report.
+compliance record from `AGENTS.md` (`Size`, `Skill`, `Commands`, `Review`) in
+the same report.
 
 ## Autonomous delegation (native subagents)
 

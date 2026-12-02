@@ -7,6 +7,7 @@ agent:   fx | unknown | 2026-11-05 | unknown | added the documented-CLI contract
 agent:   fx | unknown | 2026-11-06 | unknown | added regressions for upstream exports/used_by forms: a return type is not a symbol, every `|`-joined consumer is checked, an ASCII `->` is accepted
 agent:   fx | unknown | 2026-11-06 | unknown | added fixture rows for the template families and regressions for banner/declaration placement, AST exports, and the used_by import proof
 agent:   antigravity | google | 2026-11-07 | 36039219-77f4-44e2-9830-d1fb34127935 | tested AGENTS.md contract examples, header_text, and bare import isolation
+message: Kept above the 800-line soft ceiling as one cohesive CodeDNA checker test suite until suite reorganization.
 """
 
 from __future__ import annotations

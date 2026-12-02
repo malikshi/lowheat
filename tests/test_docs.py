@@ -2,19 +2,22 @@
 
 exports: class DocsTestCase
 used_by: none
-rules:   Assert structure and source-to-mirror equality without writing files. The contract must stay thin and under the 24,000-byte per-file rule cap, reference companions by name rather than importing them; every reference path the skill names must exist, the skill and contract must agree on precedence, gates, trailers, and the compliance record, the README companion prose must name every registered companion, the review companion must pin the upstream taxonomy and reviewer-fallback gates, and its model-panel naming must dispatch catalog-printed ids while banning no alias set.
-agent:   gemini-4-carbon | google | 2026-11-25 | b221ee10-722e-4fa5-bcc3-ee4a6c26742f | pinned 24 KB rule cap, autonomous bootstrap/review rules, and RTK/semble/continue updates
+rules:   Assert structure and source-to-mirror equality without writing files. The contract must stay thin and under the 24,000-byte per-file rule cap, reference companions by name rather than importing them; every reference path each skill names must exist inside that skill's own directory, all 20 skill reference mirrors and Claude plugin agents must match their contract sources, the skill and contract must agree on precedence, gates, trailers, and the compliance record, the README companion prose must name every registered companion, plugin manifests and skill metadata must keep version parity with pyproject.toml, the review companion must pin the upstream taxonomy and reviewer-fallback gates, and its model-panel naming must dispatch catalog-printed ids without hardcoded personal aliases.
 agent:   gemini-4-neon | google | 2026-11-26 | d7bcc136-70e7-4923-8114-ec7f030fb78d | replaced delete-comment and comment_budget checks with word-only codedna audit and full 24 KB cap assertions
 agent:   fx | unknown | 2026-11-26 | unknown | allowed catalog-printed bare aliases in the panel, kept the no-hard-coded-provider rule
 agent:   gemini-4-neon | google | 2026-11-27 | eec2bc8a-0dbb-4284-b7f1-f972f688df68 | covered 4 canonical subagents, read-only vs workspace-write access profiles, and 3 autonomous workflow skills
 agent:   gemini-4-carbon | google | 2026-11-27 | 9ec49824-9829-4aa5-b278-4928d5702b9c | pinned closed skill frontmatter, 4-layer orchestration routing, 3-agent model panel, and skill diet
+agent:   gemini-4-neon | google | 2026-12-03 | bcc23aea-cf9e-4fae-9fa3-93db28d164e6 | covered engineering+general contract, 20 standalone skill mirrors, skill metadata parity, and Claude/Codex plugin manifests
+message: Kept above the 800-line soft ceiling as one cohesive contract/packaging guardrail suite until suite reorganization.
 """
 
 from __future__ import annotations
 
 import importlib
+import json
 import re
 import sys
+import tomllib
 import unittest
 from pathlib import Path
 
@@ -61,20 +64,41 @@ class DocsTestCase(unittest.TestCase):
             self.assertIn(name, text)
 
     def test_skill_mirrors_match_their_sources(self) -> None:
+        agent_names = ("auditor.md", "builder.md", "review-finder.md", "reviewer.md")
         pairs = (
             (AGENTS, install.SKILL_DIR / "references" / "contract.md"),
-            (
-                install.CONTRACT_DIR / "codedna.md",
-                install.SKILL_DIR / "references" / "codedna.md",
+            (install.CONTRACT_DIR / "codedna.md", install.SKILL_DIR / "references" / "codedna.md"),
+            (install.CONTRACT_DIR / "RTK.md", install.SKILL_DIR / "references" / "commands.md"),
+            (install.CONTRACT_DIR / "semble.md", install.SKILL_DIR / "references" / "semble.md"),
+            (install.CONTRACT_DIR / "caveman.md", install.SKILL_DIR / "references" / "caveman.md"),
+            (install.CONTRACT_DIR / "ponytail.md", install.SKILL_DIR / "references" / "ponytail.md"),
+            (install.CONTRACT_DIR / "loop.md", install.SKILL_DIR / "references" / "loop.md"),
+            (install.CONTRACT_DIR / "review.md", install.SKILL_DIR / "references" / "review.md"),
+            *(
+                (install.AGENTS_DIR / name, install.SKILLS_DIR / "agent-teams" / "references" / name)
+                for name in agent_names
             ),
+            (install.CONTRACT_DIR / "loop.md", install.SKILLS_DIR / "agent-teams" / "references" / "loop.md"),
+            (install.CONTRACT_DIR / "review.md", install.SKILLS_DIR / "agent-teams" / "references" / "review.md"),
+            *(
+                (install.AGENTS_DIR / name, install.SKILLS_DIR / "ship-check" / "references" / name)
+                for name in agent_names
+            ),
+            (install.CONTRACT_DIR / "review.md", install.SKILLS_DIR / "ship-check" / "references" / "review.md"),
             (
-                install.CONTRACT_DIR / "RTK.md",
-                install.SKILL_DIR / "references" / "commands.md",
+                install.CONTRACT_DIR / "loop.md",
+                install.SKILLS_DIR / "session-continuity" / "references" / "loop.md",
             ),
         )
 
+        self.assertEqual(20, len(pairs))
+        self.assertEqual(
+            {mirror for _, mirror in pairs},
+            set(install.SKILLS_DIR.glob("*/references/*.md")),
+        )
         for source, mirror in pairs:
-            self.assertEqual(source.read_bytes(), mirror.read_bytes(), mirror)
+            with self.subTest(mirror=str(mirror.relative_to(install.SKILLS_DIR))):
+                self.assertEqual(source.read_bytes(), mirror.read_bytes(), mirror)
 
     def test_loop_companion_pins_the_unit_gates(self) -> None:
         loop = (install.CONTRACT_DIR / "loop.md").read_text(encoding="utf-8")
@@ -354,11 +378,12 @@ class DocsTestCase(unittest.TestCase):
         self.assertNotIn("personal aliases", review)
         self.assertIn("bare alias when it prints bare", review)
         self.assertIn("qualify it with the provider prefix or drop", review)
-        self.assertIn("Where the catalog serves them, prefer `opus-model`, `sonnet-model`, and", review)
         self.assertIn("a name the catalog\ndoes not serve is not a member", review)
-        self.assertIn("That is a default, not a privilege", review)
         self.assertIn("swap one member out", review)
         self.assertIn("say the panel spans two families", review)
+        for alias in ("opus-model", "sonnet-model", "haiku-model"):
+            with self.subTest(alias=alias):
+                self.assertNotIn(alias, review)
         for private in ("nexrouter", "9router", "127.0.0.1", "baseURL"):
             with self.subTest(private=private):
                 self.assertNotIn(private, review)
@@ -578,11 +603,14 @@ class DocsTestCase(unittest.TestCase):
         self.assertIn("MANDATORY", skill.split("---", 2)[1])
 
     def test_skill_reference_paths_exist(self) -> None:
-        named = set(re.findall(r"references/[\w.-]+\.md", SKILL.read_text(encoding="utf-8")))
-
-        self.assertTrue(named)
-        for name in named:
-            self.assertTrue((install.SKILL_DIR / name).is_file(), name)
+        self.assertEqual(4, len(install.SKILL_DIRS))
+        for skill_dir in install.SKILL_DIRS:
+            text = (skill_dir / "SKILL.md").read_text(encoding="utf-8")
+            named = set(re.findall(r"(?:references/[\w.-]+\.md|scripts/[\w.-]+\.py)", text))
+            with self.subTest(skill=skill_dir.name):
+                self.assertTrue(named, f"{skill_dir.name} names no local references or scripts")
+                for rel in sorted(named):
+                    self.assertTrue((skill_dir / rel).is_file(), f"{skill_dir.name}/{rel} missing")
 
     def test_contract_and_skill_enable_autonomous_execution(self) -> None:
         contract = AGENTS.read_text(encoding="utf-8")
@@ -724,11 +752,113 @@ class DocsTestCase(unittest.TestCase):
         raw = SKILL.read_bytes()
         text = raw.decode("utf-8")
 
-        self.assertLessEqual(len(raw), 12_500)
-        for target in ("references/contract.md", "references/codedna.md", "references/commands.md"):
-            self.assertIn(target, text)
+        self.assertLessEqual(len(raw), 8_500)
+        for target in (
+            "references/contract.md",
+            "references/codedna.md",
+            "references/commands.md",
+            "references/semble.md",
+            "references/caveman.md",
+            "references/ponytail.md",
+            "references/loop.md",
+            "references/review.md",
+        ):
+            with self.subTest(reference=target):
+                self.assertIn(target, text)
         for workflow in ("`agent-teams`", "`ship-check`", "`session-continuity`"):
             self.assertIn(workflow, text)
+
+    def test_contract_supports_engineering_and_general_usage_with_concise_default(self) -> None:
+        contract = AGENTS.read_text(encoding="utf-8")
+        caveman = (install.CONTRACT_DIR / "caveman.md").read_text(encoding="utf-8")
+        skill = SKILL.read_text(encoding="utf-8")
+
+        for marker in (
+            "software engineering and general work",
+            "- **trivial**",
+            "### Think before acting",
+            "4. **Execute & verify.**",
+            "Default **concise plain prose**",
+            "opt-in terse mode",
+            "Apply these standards whenever reading, writing, reviewing, or testing code or",
+            "for non-code writing, research, or general work, apply the",
+        ):
+            with self.subTest(contract_marker=marker):
+                self.assertIn(marker, contract)
+        for marker in (
+            "Concise plain prose is this contract's default communication style",
+            "Caveman is an **explicit opt-in**",
+            "returns to concise plain prose",
+        ):
+            with self.subTest(caveman_marker=marker):
+                self.assertIn(marker, caveman)
+        for marker in (
+            "engineering and general work",
+            "**Trivial lane:**",
+            "Concise plain prose by default",
+            "Load `references/caveman.md` only when opted in",
+            "(code tasks)",
+        ):
+            with self.subTest(skill_marker=marker):
+                self.assertIn(marker, skill)
+
+    def test_skill_manifests_carry_agent_skills_metadata_and_version_parity(self) -> None:
+        project_version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))[
+            "project"
+        ]["version"]
+        self.assertEqual("1.0.0", project_version)
+        self.assertEqual(4, len(install.SKILL_DIRS))
+        for skill_dir in install.SKILL_DIRS:
+            manifest = skill_dir / "SKILL.md"
+            with self.subTest(skill=skill_dir.name):
+                fields, _ = install._parse_frontmatter(manifest)
+                self.assertEqual("MIT", fields.get("license"))
+                self.assertEqual("malikshi", fields.get("metadata.author"))
+                self.assertEqual("1.0.0", fields.get("metadata.version"))
+                self.assertEqual(project_version, fields.get("metadata.version"))
+
+    def test_claude_and_codex_plugin_manifests_and_agents_are_production_ready(self) -> None:
+        pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+        claude_plugin = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
+        claude_market = json.loads((ROOT / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
+        codex_plugin = json.loads((ROOT / ".codex-plugin" / "plugin.json").read_text(encoding="utf-8"))
+        codex_market = json.loads((ROOT / ".agents" / "plugins" / "marketplace.json").read_text(encoding="utf-8"))
+        c_entry, x_entry = claude_market["plugins"][0], codex_market["plugins"][0]
+
+        for label, item in (
+            ("pyproject", pyproject), ("claude_plugin", claude_plugin), ("claude_market", claude_market),
+            ("claude_entry", c_entry), ("codex_plugin", codex_plugin), ("codex_market", codex_market),
+            ("codex_entry", x_entry),
+        ):
+            self.assertEqual("lowheat", item["name"], label)
+        for label, item in (("pyproject", pyproject), ("claude_plugin", claude_plugin), ("claude_entry", c_entry), ("codex_plugin", codex_plugin)):
+            self.assertEqual("1.0.0", item["version"], label)
+        for label, item in (("claude_plugin", claude_plugin), ("claude_entry", c_entry), ("codex_plugin", codex_plugin)):
+            self.assertEqual("MIT", item["license"], label)
+
+        self.assertEqual("./.agents/skills", claude_plugin["skills"])
+        self.assertNotIn("agents", claude_plugin)
+        self.assertNotIn("hooks", claude_plugin)
+        self.assertTrue(claude_market["metadata"]["description"].strip())
+        self.assertEqual("./", c_entry["source"])
+
+        expected_agents = {"auditor.md", "builder.md", "review-finder.md", "reviewer.md"}
+        self.assertEqual(expected_agents, {p.name for p in install.PLUGIN_AGENTS_DIR.glob("*.md")})
+        for source in sorted(install.AGENTS_DIR.glob("*.md")):
+            expected = install.render_agent(source, "claude").encode("utf-8")
+            self.assertEqual(expected, (install.PLUGIN_AGENTS_DIR / source.name).read_bytes(), source.name)
+
+        self.assertEqual("./.agents/skills/", codex_plugin["skills"])
+        self.assertNotIn("hooks", codex_plugin)
+        self.assertTrue(codex_plugin["interface"]["displayName"].strip())
+        self.assertEqual({"source": "local", "path": "./"}, x_entry["source"])
+
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        for snippet in ("/plugin install lowheat --marketplace malikshi/lowheat", "npx skills add malikshi/lowheat", "codex plugin"):
+            self.assertIn(snippet, readme)
+        adr = "0003-multi-platform-plugin-and-skill-packaging.md"
+        self.assertTrue((ROOT / "docs" / "adr" / adr).is_file())
+        self.assertIn(adr, (ROOT / "docs" / "adr" / "README.md").read_text(encoding="utf-8"))
 
     def test_workflow_skills_cover_context_firewall_stage_gating_and_resume(self) -> None:
         teams = (install.SKILLS_DIR / "agent-teams" / "SKILL.md").read_text(encoding="utf-8")

@@ -3,7 +3,7 @@
 Normative summary: `AGENTS.md` → Engineering Standards → CodeDNA. This file is the full convention.
 
 CodeDNA is a source-annotation convention adapted from
-`https://github.com/Larens94/codedna`. This repository uses the convention only.
+`https://github.com/Larens94/codedna`. This contract uses the convention only.
 It uses no upstream `codedna` binary, validator, or git hook, and no `.codedna`
 ledger file; the agents-contract skill ships its own read-only checker. Git is
 the authoritative audit log. Agents apply and maintain these annotations by hand
@@ -147,15 +147,15 @@ update `rules:` for the next agent. Append a
 new `agent:` line to the module header in the form `model-id | provider |
 YYYY-MM-DD | session_id | what you did and what you noticed`. Keep only the last
 5 entries; drop the oldest when adding a 6th. Full history is in git. Run the
-checker the agents-contract skill ships after any annotation edit:
-`scripts/codedna_check.py` beside that skill's `SKILL.md`. Resolve the path from
-the skill directory the harness reports and never search the filesystem for it —
-a `find /` sweep for this script is slow enough to be killed. In user scope the
-skill is linked into each harness config directory, so the path is under that
-harness's `skills/agents-contract/scripts/codedna_check.py` (for example
-`~/.claude`, `~/.codex`, `~/.commandcode`, `~/.grok`, or `~/.agents`); in the
-contract source it is `.agents/skills/agents-contract/scripts/codedna_check.py`.
-Skip the run when an install ships no script. With no flags it
+checker the `agents-contract` skill ships after any annotation edit:
+`scripts/codedna_check.py` beside that skill's `SKILL.md`. Resolve the path
+from whichever directory `agents-contract` is installed in — a harness
+`skills/agents-contract/` directory (for example `~/.claude`, `~/.codex`,
+`~/.commandcode`, `~/.grok`, or `~/.agents`), a project-level
+`.agents/skills/agents-contract/`, or a plugin root — using the skill directory
+the harness reports, and never search the filesystem for it (a `find /` sweep
+for this script is slow enough to be killed). Skip the run when an install
+ships no script. With no flags it
 checks L1 headers (missing
 files/fields, `filename — description` form, field order, `used_by:` targets
 that do not exist, `exports:` names absent from the file body — judged against

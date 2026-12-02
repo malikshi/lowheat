@@ -3,8 +3,8 @@
 Semble is an MCP code-search server (with a CLI fallback) that locates code by
 intent and returns ranked chunks with file and line. Upstream:
 [`MinishLab/semble`](https://github.com/MinishLab/semble). It is the **top rung
-of the discovery ladder** in `AGENTS.md` → Command Style → Tool ladder for code
-discovery; this file holds the full reference. Verified against **semble 0.7.3**
+of the discovery ladder** in `AGENTS.md` → Command Style → Discovery ladder;
+this file holds the full reference. Verified against **semble 0.7.3**
 — run `semble -V` for your build, and treat anything missing from `semble
 --help` as unsupported.
 

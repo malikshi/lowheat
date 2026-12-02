@@ -1,16 +1,16 @@
 """install.py — Put the contract in front of every harness that reads it.
 
-exports: AGENTS_DIR | HARNESSES | SPECS | HarnessPlan | HarnessSpec | SKILLS_DIR | SKILL_DIRS | TEAM_SKILL_DIR | detect | find_conflicts | main | plan_harnesses | plan_project | render_agent | render_agents | render_grok_rules | sync_agent_references | sync_contract_mirror | validate_skill
+exports: AGENTS_DIR | COMPANIONS | CONTRACT_DIR | HARNESSES | HOME_DIR | PLUGIN_AGENTS_DIR | SKILL_DIR | SKILLS_DIR | SKILL_DIRS | SPECS | TEAM_SKILL_DIR | HarnessPlan | HarnessSpec | apply_plan | detect | find_conflicts | main | plan_harnesses | plan_project | render_agent | render_agents | render_grok_rules | sync_agent_references | sync_contract_mirror | sync_plugin_agents | sync_skill_companions | validate_skill
 used_by: README.md → the install section
 used_by: tests/test_install.py → AGENTS_DIR, CONTRACT_DIR, HARNESSES, HOME_DIR, SKILL_DIR, SKILL_DIRS, HarnessPlan, apply_plan, detect, find_conflicts, main, plan_harnesses, plan_project, render_agent, render_agents, render_grok_rules, sync_contract_mirror, validate_skill [cascade]
 used_by: tests/test_docs.py → CONTRACT_DIR, SKILL_DIR, SKILLS_DIR, COMPANIONS, AGENTS_DIR, validate_skill [cascade]
 related: contract/AGENTS.md is the source and contract/*.md are its companions.
-rules:   Emit per harness from SPECS, never hand-copy. Canonical subagents live in `contract/agents/*.md` as one markdown body with an optional `access:` frontmatter field (`read-only` default, or `workspace-write`); `agent_format` renders that body into each harness's subagent file shape (markdown frontmatter, Gemini tool list, opencode permission block, or Codex TOML), because a definition written for one harness does not load in another. Agents are written, never linked, since the bytes differ per harness, and they are a user-scope surface only: no project agent directory is assumed. A differing existing agent file is user-owned and refused unless --force. AGENTS.md is the thin core and names its companions by bare filename, so every harness receives the contract plus the companions beside it, or as standalone rules where the harness scans a rules directory. User scope symlinks unless a harness refuses links; fx gets regular files and a real skill copy. Project scope copies, refuses symlinked parent directories inside `--root`, and writes through `mkstemp` (`O_EXCL`) so pre-planted `.staged` or directory symlinks never clobber files outside `--root`. Every skill under `.agents/skills` that holds a valid `SKILL.md` (closed YAML frontmatter, matching `name`, and non-empty `description`, enforced by `validate_skill`) is installed; harnesses with `central_skills` wire `~/.agents/skills/*`, and `--harness auto` includes the central `agents` fallback whenever at least one harness is detected. A broken symlink contributes nothing, so verify every emitted path before reporting success. Never overwrite a file the user owns: a differing regular file or directory is refused unless --force, which replaces it outright. Directory comparisons and copies ignore Python bytecode caches, which tests recreate. User scope links a harness's several rule filenames at ONE target so a harness that dedups by realpath loads the contract once; project scope gets no alias for agy, whose 24,000-byte per-file rule cap and 20,000-token rules budget would otherwise be spent twice.
-agent:   fx | unknown | 2026-11-23 | unknown | registered review.md as the seventh companion for every harness
+rules:   Emit per harness from SPECS, never hand-copy. Canonical subagents live in `contract/agents/*.md` as one markdown body with an optional `access:` frontmatter field (`read-only` default, or `workspace-write`); `agent_format` renders that body into each harness's subagent file shape (markdown frontmatter, Gemini tool list, opencode permission block, or Codex TOML), because a definition written for one harness does not load in another. Agents are written, never linked, since the bytes differ per harness, and they are a user-scope surface only: no project agent directory is assumed. A differing existing agent file is user-owned and refused unless --force. AGENTS.md is the thin core and names its companions by bare filename, so every harness receives the contract plus the companions beside it, or as standalone rules where the harness scans a rules directory. User scope symlinks unless a harness refuses links; fx gets regular files and a real skill copy. Project scope copies, refuses symlinked parent directories inside `--root`, and writes through `mkstemp` (`O_EXCL`) so pre-planted `.staged` or directory symlinks never clobber files outside `--root`. Every skill under `.agents/skills` that holds a valid `SKILL.md` (closed YAML frontmatter including 1-level nested mapping blocks, matching `name`, and non-empty `description`, enforced by `validate_skill`) is installed; harnesses with `central_skills` wire `~/.agents/skills/*`, and `--harness auto` includes the central `agents` fallback whenever at least one harness is detected. Syncing mirrors refreshes all 8 `agents-contract` references, sibling skill companion and role references (`sync_agent_references`, `sync_skill_companions`), and Claude plugin agents under `agents/` (`sync_plugin_agents`), and `--check` flags drift across all of them. A broken symlink contributes nothing, so verify every emitted path before reporting success. Never overwrite a file the user owns: a differing regular file or directory is refused unless --force, which replaces it outright. Directory comparisons and copies ignore Python bytecode caches, which tests recreate. User scope links a harness's several rule filenames at ONE target so a harness that dedups by realpath loads the contract once; project scope gets no alias for agy, whose 24,000-byte per-file rule cap and 20,000-token rules budget would otherwise be spent twice.
 agent:   gemini-4-carbon | google | 2026-11-24 | unknown | dropped agy's project alias: two identical copies spend its 24 KB per-file rule cap twice, while user scope links both names at one target and dedups by realpath
 agent:   gemini-4-neon | google | 2026-11-26 | d7bcc136-70e7-4923-8114-ec7f030fb78d | updated stale 30 KB agy rule note after slimming AGENTS.md under 24,000 bytes
 agent:   gemini-4-neon | google | 2026-11-27 | eec2bc8a-0dbb-4284-b7f1-f972f688df68 | added read-only and workspace-write agent access profiles for builder and auditor rendering
 agent:   gemini-4-carbon | google | 2026-11-27 | 9ec49824-9829-4aa5-b278-4928d5702b9c | hardened strict YAML frontmatter validation, O_EXCL staging, project symlink-parent guards, and central .agents skill fallback
+agent:   gemini-4-neon | google | 2026-12-03 | bcc23aea-cf9e-4fae-9fa3-93db28d164e6 | parsed nested YAML frontmatter metadata, synced standalone skill mirrors, and rendered Claude plugin agents under agents/
 message: Kept above the 800-line soft ceiling so the zero-dependency bootstrap installer runs as a single standalone script (`python3 install.py`) without an internal package split.
 """
 
@@ -29,6 +29,7 @@ from pathlib import Path
 _HERE = Path(__file__).resolve().parent
 CONTRACT_DIR = _HERE / "contract"
 AGENTS_DIR = CONTRACT_DIR / "agents"
+PLUGIN_AGENTS_DIR = _HERE / "agents"
 SKILLS_DIR = _HERE / ".agents" / "skills"
 SKILL_DIR = SKILLS_DIR / "agents-contract"
 TEAM_SKILL_DIR = SKILLS_DIR / "agent-teams"
@@ -131,10 +132,42 @@ def _unquote_yaml_scalar(raw: str, source: str) -> str:
     return raw
 
 
+def _parse_nested_map(
+    lines: list[str], idx: int, key: str, source: str, fields: dict[str, str]
+) -> int:
+    """Parse one 1-level indented YAML mapping block into dotted fields keys.
+
+    Rules:   Every indented entry must use consistent space indentation and match `subkey: value`, validated through `_unquote_yaml_scalar`. Reject tabs, deeper nesting, or non-mapping lines with `ValueError`, and stop without swallowing trailing blanks before a non-indented line.
+    """
+    base_indent = len(lines[idx]) - len(lines[idx].lstrip(" "))
+    while idx < len(lines):
+        line = lines[idx]
+        if not line.strip():
+            nxt = idx + 1
+            while nxt < len(lines) and not lines[nxt].strip():
+                nxt += 1
+            if nxt < len(lines) and lines[nxt].startswith(" "):
+                idx = nxt
+                continue
+            break
+        if not line.startswith(" "):
+            break
+        indent = len(line) - len(line.lstrip(" "))
+        if indent != base_indent:
+            raise ValueError(f"{source} frontmatter has invalid indentation at line {idx + 1}")
+        match = _KEY_RE.match(line[indent:])
+        if not match:
+            raise ValueError(f"{source} frontmatter has invalid nested entry at line {idx + 1}")
+        subkey, subraw = match.group(1), (match.group(2) or "").strip()
+        fields[f"{key}.{subkey}"] = _unquote_yaml_scalar(subraw, source)
+        idx += 1
+    return idx
+
+
 def _parse_frontmatter(path: Path) -> tuple[dict[str, str], str]:
     """Parse strict YAML frontmatter (`--- ... ---`) and return `(fields, body)`.
 
-    Rules:   Require an opening and closing `---` fence. Every line before the closing fence must be a top-level `key: value` entry or an indented continuation of a `|`/`>` block scalar — never Markdown headings or prose above a body horizontal rule.
+    Rules:   Require an opening and closing `---` fence. Every line before the closing fence must be a top-level `key: value` entry, a 1-level indented mapping under an empty `key:`, or an indented continuation of a `|`/`>` block scalar — never Markdown headings or prose above a body horizontal rule.
     """
     lines = path.read_text(encoding="utf-8").splitlines()
     if not lines or lines[0].strip() != "---":
@@ -157,6 +190,14 @@ def _parse_frontmatter(path: Path) -> tuple[dict[str, str], str]:
                     parts.append(lines[idx].strip())
                 idx += 1
             fields[key] = " ".join(parts)
+        elif raw == "":
+            probe = idx
+            while probe < len(lines) and not lines[probe].strip():
+                probe += 1
+            if probe < len(lines) and lines[probe].startswith(" "):
+                idx = _parse_nested_map(lines, probe, key, path.name, fields)
+            else:
+                fields[key] = ""
         else:
             fields[key] = _unquote_yaml_scalar(raw, path.name)
     raise ValueError(f"{path.name} frontmatter is not closed")
@@ -337,17 +378,25 @@ def _sync_copy(source: Path, target: Path, dry_run: bool = False) -> str:
 def sync_contract_mirror(
     contract_dir: Path, skill_dir: Path, dry_run: bool = False
 ) -> list[tuple[Path, str]]:
-    """Write the skill's copies of the contract, CodeDNA, and RTK catalogue.
+    """Write the skill's copies of the contract and all seven companions.
 
-    Rules:   The skill reads references/contract.md, references/codedna.md, and references/commands.md; each copy must match its source byte for byte — a stale mirror is what made the skill and the contract disagree. Compare before writing so a re-run reports `unchanged`; return every path with its action so the caller reports each one, and write nothing when `dry_run`.
+    Rules:   The skill reads `references/contract.md`, `references/codedna.md`, `references/commands.md`, and the five remaining companions (`semble.md`, `caveman.md`, `ponytail.md`, `loop.md`, `review.md`); each copy must match its source byte for byte — a stale mirror makes the skill and contract disagree. Compare before writing so a re-run reports `unchanged`; return every path with its action and write nothing when `dry_run`.
     """
     references = skill_dir / "references"
     pairs = (
-        (contract_dir / "AGENTS.md", references / "contract.md"),
-        (contract_dir / "codedna.md", references / "codedna.md"),
-        (contract_dir / "RTK.md", references / "commands.md"),
+        ("AGENTS.md", "contract.md"),
+        ("codedna.md", "codedna.md"),
+        ("RTK.md", "commands.md"),
+        ("semble.md", "semble.md"),
+        ("caveman.md", "caveman.md"),
+        ("ponytail.md", "ponytail.md"),
+        ("loop.md", "loop.md"),
+        ("review.md", "review.md"),
     )
-    return [(target, _sync_copy(source, target, dry_run)) for source, target in pairs]
+    return [
+        (references / dest, _sync_copy(contract_dir / src, references / dest, dry_run))
+        for src, dest in pairs
+    ]
 
 
 def sync_agent_references(
@@ -364,6 +413,64 @@ def sync_agent_references(
         (references / source.name, _sync_copy(source, references / source.name, dry_run))
         for source in sorted(agents_dir.glob("*.md"))
     ]
+
+
+def sync_skill_companions(
+    contract_dir: Path, agents_dir: Path, skills_dir: Path, dry_run: bool = False
+) -> list[tuple[Path, str]]:
+    """Mirror companion and canonical role files needed by standalone sibling skills.
+
+    Rules:   Sibling skills (`agent-teams`, `ship-check`, `session-continuity`) must work standalone without the top-level contract. Keep `agent-teams/references/*.md` role mirrors in `sync_agent_references` so existing callers keep working; mirror the remaining companions and `ship-check` role files here via `_sync_copy`, reporting `unchanged` on equal bytes and writing nothing when `dry_run`.
+    """
+    pairs: list[tuple[Path, Path]] = []
+    if contract_dir.is_dir():
+        pairs.extend(
+            (
+                (contract_dir / "loop.md", skills_dir / "agent-teams" / "references" / "loop.md"),
+                (contract_dir / "review.md", skills_dir / "agent-teams" / "references" / "review.md"),
+                (contract_dir / "review.md", skills_dir / "ship-check" / "references" / "review.md"),
+                (
+                    contract_dir / "loop.md",
+                    skills_dir / "session-continuity" / "references" / "loop.md",
+                ),
+            )
+        )
+    if agents_dir.is_dir():
+        ship_refs = skills_dir / "ship-check" / "references"
+        pairs.extend((source, ship_refs / source.name) for source in sorted(agents_dir.glob("*.md")))
+    return [(target, _sync_copy(source, target, dry_run)) for source, target in pairs]
+
+
+def sync_plugin_agents(
+    agents_dir: Path, plugin_agents_dir: Path, dry_run: bool = False
+) -> list[tuple[Path, str]]:
+    """Render canonical agents in Claude format into the plugin agents directory.
+
+    Rules:   Claude plugin distribution reads `agents/*.md` rendered with Claude tool frontmatter. Render each canonical file via `render_agent(..., "claude")`; compare existing real-file bytes when `dry_run` without writing, and on real runs write through `_write_text` and verify with `_verify_target`.
+    """
+    if not agents_dir.is_dir():
+        return []
+    results: list[tuple[Path, str]] = []
+    for source in sorted(agents_dir.glob("*.md")):
+        target = plugin_agents_dir / source.name
+        text = render_agent(source, "claude")
+        if dry_run:
+            same = (
+                target.is_file()
+                and not target.is_symlink()
+                and target.read_bytes() == text.encode("utf-8")
+            )
+            action = (
+                "unchanged"
+                if same
+                else ("replaced" if (target.is_symlink() or target.exists()) else "wrote")
+            )
+            results.append((target, action))
+            continue
+        action = _write_text(target, text)
+        _verify_target(target, "file")
+        results.append((target, action))
+    return results
 
 
 def _companion_links(base: Path) -> dict[Path, Path]:
@@ -642,8 +749,11 @@ def _collect_plan_conflicts(
                 conflicts.append(target)
     for target, text in plan.files.items():
         if _symlink_parent(target, plan.boundary) is None and target.is_file() and not target.is_symlink():
-            existing = target.read_text(encoding="utf-8")
-            if existing == text or _is_prior_agent_render(existing, canonical_bodies):
+            try:
+                existing = target.read_text(encoding="utf-8")
+            except UnicodeDecodeError:
+                existing = None
+            if existing is not None and (existing == text or _is_prior_agent_render(existing, canonical_bodies)):
                 continue
         _note_file_conflict(target, text.encode(), False, plan.boundary, conflicts)
     if plan.rules_dir is not None:
@@ -791,11 +901,12 @@ def _write_text(target: Path, text: str, boundary: Path | None = None) -> str:
     Rules:   Stage via `_atomic_write_bytes` before removing a directory or symlink at `target`, and return `unchanged` when real-file bytes already match.
     """
     _guard_parent(target, boundary)
-    same = target.is_file() and not target.is_symlink() and target.read_text(encoding="utf-8") == text
+    payload = text.encode("utf-8")
+    same = target.is_file() and not target.is_symlink() and target.read_bytes() == payload
     if same:
         return "unchanged"
     action = "replaced" if target.is_symlink() or target.exists() else "wrote"
-    _atomic_write_bytes(target, text.encode("utf-8"), boundary)
+    _atomic_write_bytes(target, payload, boundary)
     return action
 
 
@@ -810,7 +921,7 @@ def _apply_rules(plan: HarnessPlan, contract_dir: Path, dry_run: bool) -> list[s
     for name, text in render_grok_rules(contract_dir).items():
         target = plan.rules_dir / name
         _guard_parent(target, plan.boundary)
-        same = target.is_file() and not target.is_symlink() and target.read_text(encoding="utf-8") == text
+        same = target.is_file() and not target.is_symlink() and target.read_bytes() == text.encode("utf-8")
         if dry_run:
             action = "unchanged" if same else "write"
             actions.append(f"{plan.harness}: {action} {target} (dry run)")
@@ -829,7 +940,7 @@ def _apply_files(plan: HarnessPlan, dry_run: bool) -> list[str]:
     actions: list[str] = []
     for target, text in plan.files.items():
         _guard_parent(target, plan.boundary)
-        same = target.is_file() and not target.is_symlink() and target.read_text(encoding="utf-8") == text
+        same = target.is_file() and not target.is_symlink() and target.read_bytes() == text.encode("utf-8")
         if dry_run:
             actions.append(f"{plan.harness}: {'unchanged' if same else 'write'} {target} (dry run)")
             continue
@@ -967,19 +1078,22 @@ def _selected_plans(
 
 
 def _sync_mirrors(dry_run: bool) -> list[str]:
-    """Write or report the skill mirrors and canonical agent references.
+    """Write or report skill mirrors, sibling references, and Claude plugin agents.
 
-    Rules:   Report `unchanged` instead of rewriting equal bytes, and honor `--dry-run` so the report matches a real run. Return every line so `--check` can decide whether any mirror is stale.
+    Rules:   Report `unchanged` instead of rewriting equal bytes, and honor `--dry-run` so the report matches a real run. Return every line so `--check` can decide whether any mirror or plugin agent is stale.
     """
+    groups = (
+        ("contract", sync_contract_mirror(CONTRACT_DIR, SKILL_DIR, dry_run)),
+        ("agents", sync_agent_references(AGENTS_DIR, TEAM_SKILL_DIR, dry_run)),
+        ("skills", sync_skill_companions(CONTRACT_DIR, AGENTS_DIR, SKILLS_DIR, dry_run)),
+        ("plugin-agents", sync_plugin_agents(AGENTS_DIR, PLUGIN_AGENTS_DIR, dry_run)),
+    )
     actions: list[str] = []
-    for path, action in sync_contract_mirror(CONTRACT_DIR, SKILL_DIR, dry_run):
-        line = f"contract: {action} {path}"
-        print(line)
-        actions.append(line)
-    for path, action in sync_agent_references(AGENTS_DIR, TEAM_SKILL_DIR, dry_run):
-        line = f"agents: {action} {path}"
-        print(line)
-        actions.append(line)
+    for label, entries in groups:
+        for path, action in entries:
+            line = f"{label}: {action} {path}"
+            print(line)
+            actions.append(line)
     return actions
 
 

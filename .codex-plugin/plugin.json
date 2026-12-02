@@ -1,0 +1,37 @@
+{
+  "name": "lowheat",
+  "version": "1.0.0",
+  "description": "Cross-agent operating contract, workflow skills, and verification subagents for software engineering and general work.",
+  "author": {
+    "name": "malikshi",
+    "url": "https://github.com/malikshi"
+  },
+  "homepage": "https://github.com/malikshi/lowheat",
+  "repository": "https://github.com/malikshi/lowheat",
+  "license": "MIT",
+  "keywords": [
+    "agents",
+    "skills",
+    "workflow",
+    "code-review",
+    "engineering",
+    "subagents"
+  ],
+  "skills": "./.agents/skills/",
+  "interface": {
+    "displayName": "Lowheat",
+    "shortDescription": "Operating contract & agent workflow skills",
+    "longDescription": "Cross-agent operating contract, parallel subagent orchestration, release readiness checks, and session continuity for software engineering and general work.",
+    "developerName": "malikshi",
+    "category": "Developer Tools",
+    "capabilities": [
+      "Interactive"
+    ],
+    "websiteURL": "https://github.com/malikshi/lowheat",
+    "defaultPrompt": [
+      "Apply agents-contract to plan and execute this task",
+      "Run ship-check on my current branch",
+      "Use agent-teams to split this task into parallel units"
+    ]
+  }
+}

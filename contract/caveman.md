@@ -8,10 +8,14 @@ while every technical fact survives. Upstream:
 The contract text is normative in `AGENTS.md` → Communication Style; this
 file is the catalogue.
 
-Upstream ships two halves: the **skill** (what the agent says) and the
-**layer** (what the agent reads; earlier releases called it the proxy). This
-repo adopts the reply rules as the default communication mode and documents
-the layer as optional tooling.
+Concise plain prose is this contract's default communication style
+(`AGENTS.md` → Communication Style). Caveman is an **explicit opt-in** terse
+reply mode — activate it with `/caveman`, `caveman mode`, `be brief`, or
+`less tokens`, and turn it off with `stop caveman`, `normal mode`, or
+`/caveman off`. Upstream ships two halves: the **skill** (what the agent says)
+and the **layer** (what the agent reads; earlier releases called it the proxy).
+This contract keeps the reply rules opt-in and documents the layer as optional
+tooling.
 
 Status: checked against the installed `caveman` v4.0.0 on 2026-10-13 — modes
 and skill names (`caveman skills list`, `caveman skills preview`) and the tool
@@ -38,10 +42,10 @@ cites research that compressing the prompt backfires.
 | Short, real words | "fix", not "implement a solution for"; standard acronyms fine (DB, API); invented abbreviations are not (cfg, impl, fn); no decorative arrows in prose — contract symbols stay |
 | Articles optional, meaning never | Drop a/an/the when the sentence still reads in one pass; fragments fine; never drop *not*/*never*/*no*/*only*/*except*; numbers and units exact |
 | Payload verbatim | Code, commands, paths, API names, and error strings untouched; errors quoted as the shortest decisive line; a change shows the changed lines plus 1–2 lines of context — the whole file only when asked, new, or mostly changed |
-| Comments are payload | Existing comments in files you edit are never reworded or shortened — except that this repo's CodeDNA rule deletes out-of-contract comments in code you touch; that exception wins |
+| Comments are payload | Existing comments in files you edit are never reworded or shortened — except that this contract's CodeDNA rule deletes out-of-contract comments in code you touch; that exception wins |
 | Bounded tool runs | No text between routine calls; one line before a multi-step run, one line per phase change, one line with the result — otherwise text only to clarify, warn, or disambiguate |
 | User's language | Compress the style, not the language; an explicit reply-language instruction wins; never switch because of quoted text |
-| Persistence | Active every response, whole session, until the off command; unsure if still on? It is |
+| Persistence | Once opted in, active every response for the session until `stop caveman`, `normal mode`, or `/caveman off`; unsure if still on after activation? It is |
 | Never performs | No prefix, no announcement, no fake grammar, no decorative tables or emoji — a table that carries the answer is content; when caveman phrasing is not shorter, plain wins |
 
 ## Modes
@@ -50,7 +54,7 @@ v4.0.0 ships the intensity as skills, not dials:
 
 | Mode | What changes |
 |---|---|
-| **caveman** (default) | Answer-first, no ceremony; articles optional; short real words; fragments fine |
+| **caveman** (default opt-in) | Answer-first, no ceremony; articles optional; short real words; fragments fine |
 | **ultracave** | Caveman with the grammar stripped: fragments, one word when one word is enough, each fact once — same floor (no invented abbreviations, no arrows; payload and negations never cut) |
 | **megacave** | 文言文: classical-Chinese register at the extreme of the same voice |
 
@@ -59,11 +63,12 @@ Example — "Why does the React component re-render?"
 - caveman: "New object ref each render. Inline object prop = new ref = re-render. Wrap in `useMemo`."
 - ultracave: "Inline object prop, new ref, re-render. `useMemo`."
 
-`/caveman ultra` switches to ultracave, `/caveman wenyan` to megacave;
-`/caveman status` reports the current mode where the host tracks it. Legacy
-`/caveman lite` and `/caveman full` resolve to the default mode. The mode
-persists until changed or session end; "stop caveman" / "normal mode" /
-`/caveman off` turns it off.
+`/caveman` activates the default caveman mode; `/caveman ultra` switches to
+ultracave, `/caveman wenyan` to megacave; `/caveman status` reports the current
+mode where the host tracks it. Legacy `/caveman lite` and `/caveman full`
+resolve to the default caveman mode. Once activated, the mode persists until
+changed or session end; `stop caveman` / `normal mode` / `/caveman off` turns
+it off and returns to concise plain prose.
 
 Upstream's measured calibration (on the older 3.1.0 skill text, not re-run on
 v4): against a plain "be concise" instruction, caveman cuts a further ~3% at
@@ -102,11 +107,11 @@ into a full sentence.
 
 Anything persisted outside chat keeps normal prose — code, comments, docs,
 issues, PRs, tickets, memory files, third-party messages; caveman governs
-the chat channel only. Two artifacts have their own terse formats, below:
-commit messages and review findings. Precedence is unchanged (`AGENTS.md` →
-Precedence): the harness system prompt and the user's current request
-outrank this mode, and "stop caveman" / "normal mode" / `/caveman off`
-turns it off.
+the chat channel only while opted in. Two artifacts have their own terse
+formats, below: commit messages and review findings. Precedence is unchanged
+(`AGENTS.md` → Precedence): the harness system prompt and the user's current
+request outrank this mode, and `stop caveman` / `normal mode` / `/caveman off`
+returns to concise plain prose.
 
 ## Commit messages — caveman-commit
 
@@ -140,7 +145,7 @@ path/to/file.py:L42: HIGH: user can be null after .find(). Guard before .email.
 - Severity uses this contract's words: broken behavior → `HIGH` (`CRITICAL`
   when security or data loss), fragility (race, swallowed error, missing null
   check) → `MEDIUM`, style or naming → `LOW`. `QUESTION` tags a genuine
-  question — it comes from upstream's ❓ and is not one of the repo's four
+  question — it comes from upstream's ❓ and is not one of the contract's four
   severities. Upstream's emoji prefixes map the same way by meaning.
 - Keep exact line numbers, symbol names in backticks, and a concrete fix.
   Drop "I noticed", "you might want to consider", per-comment praise, and
@@ -163,7 +168,7 @@ tokens across whole Claude Code sessions, and `browse` at 121 tokens for a
 
 One read-compressor per command — pick one, never stack:
 
-- RTK stays this repo's default for shell output (Command Style).
+- RTK stays this contract's default for shell output (Command Style).
 - `caveman shrink -- <cmd>` is the alternative when RTK cannot wrap a command
   and the layer is installed; raw otherwise.
 - `caveman browse` covers pages, when a compressed read is enough.

@@ -43,10 +43,10 @@ Node `24.22.1` is installed at `/opt/node-v24.22.1` and linked from
 | Claude Code | native | `~/.claude/{AGENTS,CLAUDE}.md`, companions, `skills/*`, `agents/*` | `AGENTS.md`, `CLAUDE.md`, companions | installed; headless smoke timed out |
 | Codex | native | `~/.codex/AGENTS.md`, companions, `skills/*`, `agents/*.toml` | `AGENTS.md`, companions | `0.166.0`; headless smoke timed out |
 | Command Code | native | `~/.commandcode/AGENTS.md`, companions, `skills/*`, `agents/*` | `AGENTS.md`, companions | installed; smoke returned `2026-10-31` |
-| Grok | native | `~/.grok/AGENTS.md`, `~/.grok/rules/*.md`, `skills/*`, `agents/*` | `AGENTS.md`, `.grok/rules/*.md` | installed; smoke returned `2026-10-31` |
-| OpenCode | native | `~/.config/opencode/AGENTS.md`, companions, `agents/*` | `AGENTS.md`, companions | installed; smoke returned `2026-10-31` |
+| Grok | native | `~/.grok/AGENTS.md`, `~/.grok/rules/*.md`, `skills/*`, `agents/*` | `AGENTS.md`, companions, `.grok/rules/*.md` | installed; smoke returned `2026-10-31` |
+| OpenCode | native | `~/.config/opencode/AGENTS.md`, companions, `agents/*`; `~/.agents/skills` fallback | `AGENTS.md`, companions | installed; smoke returned `2026-10-31` |
 | Factory Droid | native | `~/.factory/AGENTS.md`, companions, `skills/*`, `droids/*` | `AGENTS.md`, companions | installed; not smoke-tested |
-| Kilo | native | `~/.config/kilo/AGENTS.md`, companions, `agents/*` | `AGENTS.md`, companions | installed; not smoke-tested |
+| Kilo | native | `~/.config/kilo/AGENTS.md`, companions, `agents/*`; `~/.agents/skills` fallback | `AGENTS.md`, companions | installed; not smoke-tested |
 | Pi | native | `~/.pi/agent/AGENTS.md`, companions, `skills/*` | `AGENTS.md`, companions | installed; not smoke-tested |
 | Cline | native | `~/.agents/AGENTS.md`, companions, `skills/*` | `AGENTS.md`, companions | installed; not smoke-tested |
 | Central `.agents` | agents | `~/.agents/AGENTS.md`, companions, `skills/*` | `AGENTS.md`, companions | shared fallback; `--harness agents` |
@@ -67,6 +67,18 @@ Node `24.22.1` is installed at `/opt/node-v24.22.1` and linked from
 | Codewhale | agents | `~/.codewhale/skills/*`; project instructions only | `AGENTS.md`, companions | `0.10.2`; not smoke-tested |
 | Copilot CLI | agents | `~/.copilot/copilot-instructions.md`; `~/.agents/skills` fallback | `AGENTS.md`, companions | `1.0.105`; not smoke-tested |
 
+## Plugin & Skills Distribution
+
+Verified on 2026-12-03 alongside the 26-harness `install.py` surfaces below. All
+three package channels read the single `.agents/skills/` tree synced from
+`contract/` and ship zero hooks (instruction-only):
+
+| Channel | Manifest / surface | Verified on | Ships | Notes |
+|---|---|---|---|---|
+| **Skills CLI (`npx skills` / `skills.sh`)** | `.agents/skills/*` (`agents-contract`, `agent-teams`, `ship-check`, `session-continuity`) | 2026-12-03 (`npx skills` discovery) | All 4 self-contained skills + bundled `references/*.md` mirrors | Full (`npx skills add malikshi/lowheat`) or single-skill (`--skill <name>`) installs carry every referenced companion/role file with zero dead links |
+| **Claude Code Plugin** | `.claude-plugin/{plugin.json,marketplace.json}` + `agents/*.md` | Claude Code `2.1.334` (`claude plugin validate --strict` and `--profile directory`) | All 4 skills (`./.agents/skills`) + 4 rendered subagents (`reviewer`, `review-finder`, `auditor`, `builder`), zero hooks | One-step `/plugin install lowheat --marketplace malikshi/lowheat` (or marketplace add + `/plugin install lowheat@lowheat`); `agents/*.md` synced by `install.py` from `contract/agents/*.md` |
+| **Codex Plugin** | `.codex-plugin/plugin.json` + `.agents/plugins/marketplace.json` | `codex-cli 0.172.0` | All 4 skills (`./.agents/skills/`) + bundled runtime role bodies (`agent-teams/references/*.md`, `ship-check/references/*.md`), zero hooks | Install via `codex plugin marketplace add https://github.com/malikshi/lowheat` + `codex plugin add lowheat@lowheat`. Native `~/.codex/agents/*.toml` subagents (`sandbox_mode`) stay on `python3 install.py --harness codex` |
+
 ## Not installed
 
 - **Windsurf** — GUI-managed; no CLI install or stable global file to test.
@@ -75,9 +87,11 @@ Node `24.22.1` is installed at `/opt/node-v24.22.1` and linked from
 
 `~/.agents/AGENTS.md` and `~/.agents/skills` are the shared fallback emitted by
 the explicit `.agents` adapter and shared with Cline; `--harness auto` selects
-them. OpenClaw, Copilot, Smelt, Codewhale, and fx also scan that skill directory.
-`fx` additionally requires real copies under `~/.fx/skills/*`, because
-it refuses symlinked rule files and linked skill directories.
+them. OpenCode, Kilo, Gemini CLI, OpenClaw, OMP, and Copilot CLI wire their
+skills through `~/.agents/skills` (`central_skills`), while Smelt, Codewhale,
+and `fx` also install to their own `skills/` directories (`fx` requires real
+copies under `~/.fx/skills/*`, because it refuses symlinked rule files and
+linked skill directories).
 
 ## Commands
 
