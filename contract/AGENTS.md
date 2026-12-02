@@ -1,6 +1,6 @@
 # Agent Instructions
 
-Contract-Version: 2026-12-03.1
+Contract-Version: 2026-12-03.2
 
 Thin cross-agent operating core for software engineering and general work
 (research, writing, analysis, planning, operations); companions and workflow
@@ -18,9 +18,9 @@ Read Operating Principles and The Work Loop once; route detail via the tables:
 | Running commands / locating code | Command Style (`RTK.md`, `semble.md`) |
 | Writing or editing source | Engineering Standards, CodeDNA (`codedna.md`) |
 | Testing or touching boundaries | Testing Requirements, Security Guidelines |
-| Parallel units or panels | `loop.md`, `agent-teams` → `builder`, `auditor`, `reviewer`, `review-finder` |
-| Reviewing, committing, shipping | Communication Style (`caveman.md`), Git Workflow, `review.md`, `ship-check` |
-| Tracking, pause/resume, retro | `session-continuity`, `loop.md` |
+| Parallel units or panels | `loop.md`, `agent-teams-contract` → `builder`, `auditor`, `reviewer`, `review-finder` |
+| Reviewing, committing, shipping | Communication Style (`caveman.md`), Git Workflow, `review.md`, `ship-check-contract` |
+| Tracking, pause/resume, retro | `session-continuity-contract`, `loop.md` |
 | Unclear or blocked | Confusion protocol |
 
 Rules-dir harnesses preload companions; use the table to route attention.
@@ -39,9 +39,10 @@ Rules-dir harnesses preload companions; use the table to route attention.
 
 ### Orchestration: skills & canonical subagents
 
-- **Workflow skills:** `agents-contract` (startup gate), `agent-teams` (fan-out,
-  firewalled checks, Model panels), `ship-check` (docs, tests, audits, `GO`/
-  `NO-GO` Ship Packet), `session-continuity` (state, handover, retro).
+- **Workflow skills:** `agents-contract` (startup gate), `agent-teams-contract`
+  (fan-out, firewalled checks, Model panels), `ship-check-contract` (docs,
+  tests, audits, `GO`/`NO-GO` Ship Packet), `session-continuity-contract`
+  (state, handover, retro).
 - **Canonical subagents:** `builder` (`workspace-write`, one unit in `WRITES:`),
   `auditor` (`read-only`, spec-drift/security/perf/`release-gate`), `reviewer`
   (`read-only`, ship verdict), `review-finder` (`read-only`, one flow).
@@ -102,7 +103,7 @@ state size once (except `trivial`):
   branches, merges, or releases.
 - **large** — feature, cross-module/contract change, architecture, UX, or
   multi-part research/doc deliverable. Plan unit cards (`loop.md`); fan out ≥2
-  disjoint `WRITES:` units via `agent-teams` (`builder`); run full suites or
+  disjoint `WRITES:` units via `agent-teams-contract` (`builder`); run full suites or
   rubrics; run independent `reviewer` / `auditor` (or 3-model Model panel).
 
 When torn, pick smaller and say so; escalate immediately if scope grows.
@@ -142,7 +143,7 @@ Never ship an unverified example or fabricated citation. Report honestly:
 ### Context & operations discipline
 
 - Load only needed sections, headers, source, tests, and examples; avoid the
-  last 20% of context on multi-file work (emit a `session-continuity` handover).
+  last 20% of context on multi-file work (emit a `session-continuity-contract` handover).
 - **Confusion protocol:** for destructive, contradictory, production-impacting,
   or external-contract ambiguity evidence cannot resolve, stop, name it, give
   2–3 options with trade-offs, and ask.
@@ -162,8 +163,8 @@ Each step ends with a verify gate (mechanics in `loop.md`):
 2. **Read first.** Read touched files, CodeDNA headers (`codedna.md`), tests,
    or governing docs; locate code via Discovery ladder (`semble.md`).
 3. **Plan unit graph.** Cut unit cards (`loop.md`: job, input, output, check,
-   failure, `WRITES:`); parallelize disjoint write sets via `agent-teams`,
-   tracking state via `session-continuity`.
+   failure, `WRITES:`); parallelize disjoint write sets via `agent-teams-contract`,
+   tracking state via `session-continuity-contract`.
 4. **Execute & verify.** Run inline or via `builder` (`workspace-write`) inside
    `WRITES:`: TDD (RED → GREEN → IMPROVE) for code/fixes; source, citation,
    rubric, or schema check for non-code deliverables. Run the fixed check; keep
@@ -174,12 +175,12 @@ Each step ends with a verify gate (mechanics in `loop.md`):
    releases, and STOP triggers get fresh independent `reviewer` /
    `review-finder` / `auditor` rounds (`review.md`).
 6. **Prove & gate by undo cost.** Verify real behavior and failure modes
-   (`ship-check` for pre-merge/release). Cheap/contained → keep; reversible/
+   (`ship-check-contract` for pre-merge/release). Cheap/contained → keep; reversible/
    wide → evidence + rollback; irreversible → stop for approval. Passing checks
    never authorize commit or push.
 7. **Report, learn, record.** Stop on pass, two rounds without new evidence, or
    budget cap. Report changed, checked, rejected, approvals, unverified; run
-   `session-continuity` retro into CodeDNA `rules:`, project `RULES.md`, or
+   `session-continuity-contract` retro into CodeDNA `rules:`, project `RULES.md`, or
    upstream contract, or emit handover when paused. Commit with trailers only
    with explicit approval.
 
@@ -368,9 +369,9 @@ Approve only with no CRITICAL/HIGH (security review also blocks HIGH).
 | Plugin / skill | Source | Purpose |
 |---|---|---|
 | `agents-contract` | installed beside this contract | Bootstrap & router; load at start |
-| `agent-teams` | installed beside this contract | Subagent delegation & Model Panel |
-| `ship-check` | installed beside this contract | Shipping pipeline & release-gate |
-| `session-continuity` | installed beside this contract | Handover, status, retro |
+| `agent-teams-contract` | installed beside this contract | Subagent delegation & Model Panel |
+| `ship-check-contract` | installed beside this contract | Shipping pipeline & release-gate |
+| `session-continuity-contract` | installed beside this contract | Handover, status, retro |
 | `semble` | `https://github.com/MinishLab/semble` | MCP/CLI code search (rung 1) |
 | `superpowers` | `https://github.com/obra/superpowers` | Workflow skills (TDD, debug, plan) |
 

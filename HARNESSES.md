@@ -17,8 +17,9 @@ list, opencode permission block). A harness with no agent directory gets no
 agent files and falls back to runtime subagents. The eight agent directories
 below were read on 2026-11-24; the rest either expose no agent directory or were
 not checked. Every skill under `.agents/skills/*` (`agents-contract`,
-`agent-teams`, `ship-check`, `session-continuity`) installs automatically into
-each harness's skill directory or central `.agents/skills`.
+`agent-teams-contract`, `ship-check-contract`, `session-continuity-contract`)
+installs automatically into each harness's skill directory or central
+`.agents/skills`.
 
 How far a `read-only` profile is *enforced* differs, and the renderer follows
 each format's own vocabulary rather than assuming one:
@@ -75,9 +76,9 @@ three package channels read the single `.agents/skills/` tree synced from
 
 | Channel | Manifest / surface | Verified on | Ships | Notes |
 |---|---|---|---|---|
-| **Skills CLI (`npx skills` / `skills.sh`)** | `.agents/skills/*` (`agents-contract`, `agent-teams`, `ship-check`, `session-continuity`) | 2026-12-03 (`npx skills` discovery) | All 4 self-contained skills + bundled `references/*.md` mirrors | Full (`npx skills add malikshi/lowheat`) or single-skill (`--skill <name>`) installs carry every referenced companion/role file with zero dead links |
+| **Skills CLI (`npx skills` / `skills.sh`)** | `.agents/skills/*` (`agents-contract`, `agent-teams-contract`, `ship-check-contract`, `session-continuity-contract`) | 2026-12-03 (`npx skills` discovery) | All 4 self-contained skills + bundled `references/*.md` mirrors | Full (`npx skills add malikshi/lowheat`) or single-skill (`--skill <name>`) installs carry every referenced companion/role file with zero dead links |
 | **Claude Code Plugin** | `.claude-plugin/{plugin.json,marketplace.json}` + `agents/*.md` | Claude Code `2.1.334` (`claude plugin validate --strict` and `--profile directory`) | All 4 skills (`./.agents/skills`) + 4 rendered subagents (`reviewer`, `review-finder`, `auditor`, `builder`), zero hooks | One-step `/plugin install lowheat --marketplace malikshi/lowheat` (or marketplace add + `/plugin install lowheat@lowheat`); `agents/*.md` synced by `install.py` from `contract/agents/*.md` |
-| **Codex Plugin** | `.codex-plugin/plugin.json` + `.agents/plugins/marketplace.json` | `codex-cli 0.172.0` | All 4 skills (`./.agents/skills/`) + bundled runtime role bodies (`agent-teams/references/*.md`, `ship-check/references/*.md`), zero hooks | Install via `codex plugin marketplace add https://github.com/malikshi/lowheat` + `codex plugin add lowheat@lowheat`. Native `~/.codex/agents/*.toml` subagents (`sandbox_mode`) stay on `python3 install.py --harness codex` |
+| **Codex Plugin** | `.codex-plugin/plugin.json` + `.agents/plugins/marketplace.json` | `codex-cli 0.172.0` | All 4 skills (`./.agents/skills/`) + bundled runtime role bodies (`agent-teams-contract/references/*.md`, `ship-check-contract/references/*.md`), zero hooks | Install via `codex plugin marketplace add https://github.com/malikshi/lowheat` + `codex plugin add lowheat@lowheat`. Native `~/.codex/agents/*.toml` subagents (`sandbox_mode`) stay on `python3 install.py --harness codex` |
 
 ## Not installed
 

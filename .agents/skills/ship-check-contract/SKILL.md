@@ -1,5 +1,5 @@
 ---
-name: ship-check
+name: ship-check-contract
 description: Use when preparing a branch, release, or deliverable for merge or publication, auditing spec-vs-implementation drift, static security, or performance, or producing a GO/NO-GO ship packet.
 license: MIT
 metadata:

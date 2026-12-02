@@ -75,19 +75,19 @@ class DocsTestCase(unittest.TestCase):
             (install.CONTRACT_DIR / "loop.md", install.SKILL_DIR / "references" / "loop.md"),
             (install.CONTRACT_DIR / "review.md", install.SKILL_DIR / "references" / "review.md"),
             *(
-                (install.AGENTS_DIR / name, install.SKILLS_DIR / "agent-teams" / "references" / name)
+                (install.AGENTS_DIR / name, install.SKILLS_DIR / "agent-teams-contract" / "references" / name)
                 for name in agent_names
             ),
-            (install.CONTRACT_DIR / "loop.md", install.SKILLS_DIR / "agent-teams" / "references" / "loop.md"),
-            (install.CONTRACT_DIR / "review.md", install.SKILLS_DIR / "agent-teams" / "references" / "review.md"),
+            (install.CONTRACT_DIR / "loop.md", install.SKILLS_DIR / "agent-teams-contract" / "references" / "loop.md"),
+            (install.CONTRACT_DIR / "review.md", install.SKILLS_DIR / "agent-teams-contract" / "references" / "review.md"),
             *(
-                (install.AGENTS_DIR / name, install.SKILLS_DIR / "ship-check" / "references" / name)
+                (install.AGENTS_DIR / name, install.SKILLS_DIR / "ship-check-contract" / "references" / name)
                 for name in agent_names
             ),
-            (install.CONTRACT_DIR / "review.md", install.SKILLS_DIR / "ship-check" / "references" / "review.md"),
+            (install.CONTRACT_DIR / "review.md", install.SKILLS_DIR / "ship-check-contract" / "references" / "review.md"),
             (
                 install.CONTRACT_DIR / "loop.md",
-                install.SKILLS_DIR / "session-continuity" / "references" / "loop.md",
+                install.SKILLS_DIR / "session-continuity-contract" / "references" / "loop.md",
             ),
         )
 
@@ -656,7 +656,12 @@ class DocsTestCase(unittest.TestCase):
         self.assertIn("only the companion files the current task needs", cont)
 
     def test_autonomous_workflow_skills_ship_without_external_clis_or_repo_paths(self) -> None:
-        expected = ("agents-contract", "agent-teams", "ship-check", "session-continuity")
+        expected = (
+            "agents-contract",
+            "agent-teams-contract",
+            "ship-check-contract",
+            "session-continuity-contract",
+        )
         contract = AGENTS.read_text(encoding="utf-8")
         loop = (install.CONTRACT_DIR / "loop.md").read_text(encoding="utf-8")
 
@@ -672,7 +677,7 @@ class DocsTestCase(unittest.TestCase):
                 self.assertNotIn("claude -p", text)
         self.assertIn("Autonomous delegation (native subagents)", loop)
         self.assertIn("phuryn/product-engineering", contract)
-        ship = (install.SKILLS_DIR / "ship-check" / "SKILL.md").read_text(encoding="utf-8")
+        ship = (install.SKILLS_DIR / "ship-check-contract" / "SKILL.md").read_text(encoding="utf-8")
         for marker in (
             "intended-vs-implemented",
             "security-static",
@@ -688,7 +693,7 @@ class DocsTestCase(unittest.TestCase):
             mirror = install.TEAM_SKILL_DIR / "references" / source.name
             with self.subTest(agent_reference=source.name):
                 self.assertEqual(source.read_bytes(), mirror.read_bytes())
-        continuity = (install.SKILLS_DIR / "session-continuity" / "SKILL.md").read_text(encoding="utf-8")
+        continuity = (install.SKILLS_DIR / "session-continuity-contract" / "SKILL.md").read_text(encoding="utf-8")
         for marker in ("RULES.md", "CodeDNA", "Handover Status:", "no separate tracked ledger"):
             self.assertIn(marker, continuity)
 
@@ -721,10 +726,10 @@ class DocsTestCase(unittest.TestCase):
         how_to_use = contract.split("## How to use this file", 1)[1].split("## Operating Principles", 1)[0]
         work_loop = contract.split("## The Work Loop", 1)[1].split("## Engineering Standards", 1)[0]
 
-        for name in ("`agent-teams`", "`ship-check`", "`session-continuity`", "`builder`", "`auditor`", "`reviewer`", "`review-finder`"):
+        for name in ("`agent-teams-contract`", "`ship-check-contract`", "`session-continuity-contract`", "`builder`", "`auditor`", "`reviewer`", "`review-finder`"):
             with self.subTest(router_entry=name):
                 self.assertIn(name, how_to_use)
-        for name in ("`agent-teams`", "`ship-check`", "`session-continuity`", "`builder`", "`reviewer`"):
+        for name in ("`agent-teams-contract`", "`ship-check-contract`", "`session-continuity-contract`", "`builder`", "`reviewer`"):
             with self.subTest(loop_entry=name):
                 self.assertIn(name, work_loop)
 
@@ -765,7 +770,7 @@ class DocsTestCase(unittest.TestCase):
         ):
             with self.subTest(reference=target):
                 self.assertIn(target, text)
-        for workflow in ("`agent-teams`", "`ship-check`", "`session-continuity`"):
+        for workflow in ("`agent-teams-contract`", "`ship-check-contract`", "`session-continuity-contract`"):
             self.assertIn(workflow, text)
 
     def test_contract_supports_engineering_and_general_usage_with_concise_default(self) -> None:
@@ -861,9 +866,9 @@ class DocsTestCase(unittest.TestCase):
         self.assertIn(adr, (ROOT / "docs" / "adr" / "README.md").read_text(encoding="utf-8"))
 
     def test_workflow_skills_cover_context_firewall_stage_gating_and_resume(self) -> None:
-        teams = (install.SKILLS_DIR / "agent-teams" / "SKILL.md").read_text(encoding="utf-8")
-        ship = (install.SKILLS_DIR / "ship-check" / "SKILL.md").read_text(encoding="utf-8")
-        continuity = (install.SKILLS_DIR / "session-continuity" / "SKILL.md").read_text(encoding="utf-8")
+        teams = (install.SKILLS_DIR / "agent-teams-contract" / "SKILL.md").read_text(encoding="utf-8")
+        ship = (install.SKILLS_DIR / "ship-check-contract" / "SKILL.md").read_text(encoding="utf-8")
+        continuity = (install.SKILLS_DIR / "session-continuity-contract" / "SKILL.md").read_text(encoding="utf-8")
 
         for role in ("`builder`", "`auditor`", "`reviewer`", "`review-finder`"):
             self.assertIn(role, teams.split("Inline fallback contracts", 1)[1].split("## 2.", 1)[0])

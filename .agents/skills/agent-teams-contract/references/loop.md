@@ -192,17 +192,17 @@ subagents. Route orchestration across the sibling skills by lifecycle phase:
 
 | Situation | Skill / Role | Handoff rule |
 |---|---|---|
-| ≥2 independent units with disjoint `WRITES:` | `agent-teams` → `builder` (`workspace-write`) | One unit card per `builder` (single model per unit); use shared workspace when checks/caches are disjoint, or an isolated branch/worktree when concurrent checks touch shared build artifacts or test risky hypotheses |
-| Independent diff, flow, or spec/security/perf check | `agent-teams` → `reviewer`, `review-finder`, `auditor` (`read-only`) | Fresh unshared contexts that never saw the build; widen to a 3-model Model Panel on large, security-scoped, or release subjects |
-| Pre-merge or release readiness (`GO` / `NO-GO`) | `ship-check` → `builder` + `auditor` + `reviewer` | Runs docs, derived tests, parallel static audits + diff review, bounded remediation, and release-gate packet |
-| Multi-unit tracking, pause/cap handover, or step-7 retro | `session-continuity` | Tracks active units in native todo/scratch (never repo ledgers), resumes verified git state, and routes invariants to CodeDNA `rules:` or `RULES.md` |
+| ≥2 independent units with disjoint `WRITES:` | `agent-teams-contract` → `builder` (`workspace-write`) | One unit card per `builder` (single model per unit); use shared workspace when checks/caches are disjoint, or an isolated branch/worktree when concurrent checks touch shared build artifacts or test risky hypotheses |
+| Independent diff, flow, or spec/security/perf check | `agent-teams-contract` → `reviewer`, `review-finder`, `auditor` (`read-only`) | Fresh unshared contexts that never saw the build; widen to a 3-model Model Panel on large, security-scoped, or release subjects |
+| Pre-merge or release readiness (`GO` / `NO-GO`) | `ship-check-contract` → `builder` + `auditor` + `reviewer` | Runs docs, derived tests, parallel static audits + diff review, bounded remediation, and release-gate packet |
+| Multi-unit tracking, pause/cap handover, or step-7 retro | `session-continuity-contract` | Tracks active units in native todo/scratch (never repo ledgers), resumes verified git state, and routes invariants to CodeDNA `rules:` or `RULES.md` |
 
 - **Fallback without an agent directory.** Where a harness exposes runtime
   subagents without an agent directory (or in project scope), dispatch fresh
   runtime workers carrying the role's instructions, access boundary, and brief.
 - **No mid-flow stalls.** Re-split `BLOCKED` units and run bounded fix →
   re-verify rounds (max 3) autonomously; stop only on passing checks, two rounds
-  without new evidence, budget/context cap (emitting a `session-continuity`
+  without new evidence, budget/context cap (emitting a `session-continuity-contract`
   handover), or an `AGENTS.md` hard gate.
 
 ## Anti-patterns

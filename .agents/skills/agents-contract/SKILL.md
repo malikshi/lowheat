@@ -10,8 +10,8 @@ metadata:
 # Agents Contract — Bootstrap & Orchestration Router
 
 If `AGENTS.md` is not preloaded, read `references/contract.md` first; else route
-directly to the needed `references/*.md` file or sibling skill (`agent-teams`,
-`ship-check`, `session-continuity`).
+directly to the needed `references/*.md` file or sibling skill
+(`agent-teams-contract`, `ship-check-contract`, `session-continuity-contract`).
 
 ## 0. Startup gate (before any task tool call)
 
@@ -33,20 +33,20 @@ directly to the needed `references/*.md` file or sibling skill (`agent-teams`,
 | `trivial` | Q&A, explanation, brainstorm, short copy | Direct answer (no ceremony) |
 | `small` | 1–2 file mechanical edit or quick lookup | Solo inline; diff/grep check; self-review |
 | `medium` | Localized fix/feature, spec, brief, analysis | Solo inline (TDD + regression test or rubric check); `reviewer` if gated |
-| `large` / ≥2 disjoint `WRITES:` | Cross-module/architecture/UX or multi-track work | `references/loop.md` + `agent-teams` → `builder`; `reviewer`/`auditor` or Model panel |
-| Multi-flow review / audit | Multi-flow diff, spec, or deliverable critique | `references/review.md` + `agent-teams` → `review-finder` + `reviewer` |
-| Pre-merge / release / ship | Docs, derived tests, audits, `GO`/`NO-GO` packet | `ship-check` → `builder`, `auditor`, `reviewer` |
-| Pause / resume / retro | Multi-unit state, handover, step-7 lessons | `session-continuity` (no repo ledger) |
+| `large` / ≥2 disjoint `WRITES:` | Cross-module/architecture/UX or multi-track work | `references/loop.md` + `agent-teams-contract` → `builder`; `reviewer`/`auditor` or Model panel |
+| Multi-flow review / audit | Multi-flow diff, spec, or deliverable critique | `references/review.md` + `agent-teams-contract` → `review-finder` + `reviewer` |
+| Pre-merge / release / ship | Docs, derived tests, audits, `GO`/`NO-GO` packet | `ship-check-contract` → `builder`, `auditor`, `reviewer` |
+| Pause / resume / retro | Multi-unit state, handover, step-7 lessons | `session-continuity-contract` (no repo ledger) |
 
 ## 2. Work Loop (`references/loop.md`)
 
 1. **Define check:** problem, *why*, and pass criteria (exit code, diff, schema, or rubric).
 2. **Read first:** locate via `references/semble.md`; read touched files, CodeDNA headers, tests, or sources.
-3. **Plan units:** cut `UNIT`/`WRITES:` cards; parallelize only disjoint write sets via `agent-teams`.
+3. **Plan units:** cut `UNIT`/`WRITES:` cards; parallelize only disjoint write sets via `agent-teams-contract`.
 4. **Implement & verify:** edit inside `WRITES:` (TDD for code), run check, keep/revert own edits (3-try cap).
 5. **Merge & review:** verify `WRITES:` + merged checks; self-review; gated work gets fresh independent review (`references/review.md`).
-6. **Prove & gate by undo cost:** cheap → keep; reversible/wide → evidence + rollback; irreversible → stop for approval (`ship-check` on releases). Passing checks never authorize commit/push.
-7. **Report & retro:** stop on green check, 2 rounds without new evidence, or budget cap; report outcomes and run `session-continuity`. Fix root causes; never work around.
+6. **Prove & gate by undo cost:** cheap → keep; reversible/wide → evidence + rollback; irreversible → stop for approval (`ship-check-contract` on releases). Passing checks never authorize commit/push.
+7. **Report & retro:** stop on green check, 2 rounds without new evidence, or budget cap; report outcomes and run `session-continuity-contract`. Fix root causes; never work around.
 
 ## 3. Core gates
 
@@ -95,4 +95,4 @@ Review: independent verdict | not required (small or local, no STOP trigger) | u
 ## 7. Bundled references & sibling skills
 
 - `references/contract.md` (full core), `references/codedna.md` + `scripts/codedna_check.py` (CodeDNA/audit), `references/commands.md` (RTK), `references/semble.md` (discovery), `references/caveman.md` (opt-in voice), `references/ponytail.md` (scope ladder), `references/loop.md` (units/retries/undo), `references/review.md` (agreements/refutation/panel).
-- Sibling skills: `agent-teams`, `ship-check`, `session-continuity`.
+- Sibling skills: `agent-teams-contract`, `ship-check-contract`, `session-continuity-contract`.

@@ -30,8 +30,8 @@
     "websiteURL": "https://github.com/malikshi/lowheat",
     "defaultPrompt": [
       "Apply agents-contract to plan and execute this task",
-      "Run ship-check on my current branch",
-      "Use agent-teams to split this task into parallel units"
+      "Run ship-check-contract on my current branch",
+      "Use agent-teams-contract to split this task into parallel units"
     ]
   }
 }

@@ -1,5 +1,5 @@
 ---
-name: agent-teams
+name: agent-teams-contract
 description: Use when a task has 2+ independent engineering or general work units with disjoint write sets, needs isolated read-only verification or critique, or widens review across a multi-model panel.
 license: MIT
 metadata:
@@ -119,8 +119,8 @@ high-stakes general critique/audit panels):
   for code), rerun full checks, and run a **fresh** read-only round.
 - **Stop & handoff:** stop on green checks with zero blockers, OR after **3
   remediation rounds**, **2 rounds without new evidence**, **>80% context
-  pressure**, or a hard gate — emit a handover packet (`session-continuity` or
-  inline).
+  pressure**, or a hard gate — emit a handover packet
+  (`session-continuity-contract` or inline).
 
 ## 6. Final report
 

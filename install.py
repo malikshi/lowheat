@@ -10,7 +10,7 @@ agent:   gemini-4-carbon | google | 2026-11-24 | unknown | dropped agy's project
 agent:   gemini-4-neon | google | 2026-11-26 | d7bcc136-70e7-4923-8114-ec7f030fb78d | updated stale 30 KB agy rule note after slimming AGENTS.md under 24,000 bytes
 agent:   gemini-4-neon | google | 2026-11-27 | eec2bc8a-0dbb-4284-b7f1-f972f688df68 | added read-only and workspace-write agent access profiles for builder and auditor rendering
 agent:   gemini-4-carbon | google | 2026-11-27 | 9ec49824-9829-4aa5-b278-4928d5702b9c | hardened strict YAML frontmatter validation, O_EXCL staging, project symlink-parent guards, and central .agents skill fallback
-agent:   gemini-4-neon | google | 2026-12-03 | bcc23aea-cf9e-4fae-9fa3-93db28d164e6 | parsed nested YAML frontmatter metadata, synced standalone skill mirrors, and rendered Claude plugin agents under agents/
+agent:   gemini-4-neon | google | 2026-12-03 | bcc23aea-cf9e-4fae-9fa3-93db28d164e6 | parsed nested YAML frontmatter metadata, synced standalone skill mirrors for *-contract skills, hardened non-UTF-8 checks, and rendered Claude plugin agents under agents/
 message: Kept above the 800-line soft ceiling so the zero-dependency bootstrap installer runs as a single standalone script (`python3 install.py`) without an internal package split.
 """
 
@@ -32,7 +32,7 @@ AGENTS_DIR = CONTRACT_DIR / "agents"
 PLUGIN_AGENTS_DIR = _HERE / "agents"
 SKILLS_DIR = _HERE / ".agents" / "skills"
 SKILL_DIR = SKILLS_DIR / "agents-contract"
-TEAM_SKILL_DIR = SKILLS_DIR / "agent-teams"
+TEAM_SKILL_DIR = SKILLS_DIR / "agent-teams-contract"
 COMPANIONS = ("codedna.md", "RTK.md", "semble.md", "caveman.md", "ponytail.md", "loop.md", "review.md")
 _COPY_IGNORE = shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo")
 _AGENT_TOOLS = {
@@ -402,9 +402,9 @@ def sync_contract_mirror(
 def sync_agent_references(
     agents_dir: Path, team_skill_dir: Path, dry_run: bool = False
 ) -> list[tuple[Path, str]]:
-    """Mirror canonical subagent definitions into `agent-teams/references/`.
+    """Mirror canonical subagent definitions into `agent-teams-contract/references/`.
 
-    Rules:   Harnesses without an agent directory (such as `agy`, Pi, Cline, and `fx`) still load skills under `.agents/skills/`. Mirroring `contract/agents/*.md` into `agent-teams/references/` gives runtime subagents and Model Panels byte-identical role bodies on disk without consuming any rule-file token budget. Compare before writing so re-runs report `unchanged` and honor `dry_run`.
+    Rules:   Harnesses without an agent directory (such as `agy`, Pi, Cline, and `fx`) still load skills under `.agents/skills/`. Mirroring `contract/agents/*.md` into `agent-teams-contract/references/` gives runtime subagents and Model Panels byte-identical role bodies on disk without consuming any rule-file token budget. Compare before writing so re-runs report `unchanged` and honor `dry_run`.
     """
     if not agents_dir.is_dir() or not team_skill_dir.is_dir():
         return []
@@ -420,23 +420,23 @@ def sync_skill_companions(
 ) -> list[tuple[Path, str]]:
     """Mirror companion and canonical role files needed by standalone sibling skills.
 
-    Rules:   Sibling skills (`agent-teams`, `ship-check`, `session-continuity`) must work standalone without the top-level contract. Keep `agent-teams/references/*.md` role mirrors in `sync_agent_references` so existing callers keep working; mirror the remaining companions and `ship-check` role files here via `_sync_copy`, reporting `unchanged` on equal bytes and writing nothing when `dry_run`.
+    Rules:   Sibling skills (`agent-teams-contract`, `ship-check-contract`, `session-continuity-contract`) must work standalone without the top-level contract. Keep `agent-teams-contract/references/*.md` role mirrors in `sync_agent_references` so existing callers keep working; mirror the remaining companions and `ship-check-contract` role files here via `_sync_copy`, reporting `unchanged` on equal bytes and writing nothing when `dry_run`.
     """
     pairs: list[tuple[Path, Path]] = []
     if contract_dir.is_dir():
         pairs.extend(
             (
-                (contract_dir / "loop.md", skills_dir / "agent-teams" / "references" / "loop.md"),
-                (contract_dir / "review.md", skills_dir / "agent-teams" / "references" / "review.md"),
-                (contract_dir / "review.md", skills_dir / "ship-check" / "references" / "review.md"),
+                (contract_dir / "loop.md", skills_dir / "agent-teams-contract" / "references" / "loop.md"),
+                (contract_dir / "review.md", skills_dir / "agent-teams-contract" / "references" / "review.md"),
+                (contract_dir / "review.md", skills_dir / "ship-check-contract" / "references" / "review.md"),
                 (
                     contract_dir / "loop.md",
-                    skills_dir / "session-continuity" / "references" / "loop.md",
+                    skills_dir / "session-continuity-contract" / "references" / "loop.md",
                 ),
             )
         )
     if agents_dir.is_dir():
-        ship_refs = skills_dir / "ship-check" / "references"
+        ship_refs = skills_dir / "ship-check-contract" / "references"
         pairs.extend((source, ship_refs / source.name) for source in sorted(agents_dir.glob("*.md")))
     return [(target, _sync_copy(source, target, dry_run)) for source, target in pairs]
 

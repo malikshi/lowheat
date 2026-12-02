@@ -1,5 +1,5 @@
 ---
-name: session-continuity
+name: session-continuity-contract
 description: Use when tracking multi-unit engineering or general work, resuming from a prior handover or dirty workspace, pausing on an approval gate, retry cap, or context limit, or capturing post-task lessons into RULES.md and CodeDNA.
 license: MIT
 metadata:
@@ -35,7 +35,8 @@ When starting from a prior `Handover Status:` packet or dirty workspace:
 3. **Honor `Rejected Attempts`.** Never retry a hypothesis the prior session
    already disproved against the same check.
 4. **Continue `Remaining Units`** in dependency order per `references/loop.md`
-   (parallelizing ≥2 disjoint `WRITES:` units via `agent-teams` when available).
+   (parallelizing ≥2 disjoint `WRITES:` units via `agent-teams-contract` when
+   available).
 
 ## 3. Autonomous retrospective (`retro`)
 

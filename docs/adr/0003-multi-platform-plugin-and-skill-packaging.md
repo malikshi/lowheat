@@ -47,7 +47,8 @@ mechanical mirroring and zero hooks:
    by hand.
 2. **`.agents/skills/` stays the single canonical skill tree.** All four
    channels point at the same four directories (`agents-contract`,
-   `agent-teams`, `ship-check`, `session-continuity`): `npx skills` discovers
+   `agent-teams-contract`, `ship-check-contract`,
+   `session-continuity-contract`): `npx skills` discovers
    `.agents/skills/*`, `.claude-plugin/plugin.json` declares
    `"skills": "./.agents/skills"`, `.codex-plugin/plugin.json` declares
    `"skills": "./.agents/skills/"`, and `install.py` links or copies them per
@@ -57,18 +58,19 @@ mechanical mirroring and zero hooks:
    - `agents-contract/references/` mirrors `contract/AGENTS.md` (as
      `contract.md`), `contract/RTK.md` (as `commands.md`), and `codedna.md`,
      `semble.md`, `caveman.md`, `ponytail.md`, `loop.md`, and `review.md`.
-   - `agent-teams/references/` mirrors `contract/agents/{builder,auditor,reviewer,review-finder}.md`
+   - `agent-teams-contract/references/` mirrors `contract/agents/{builder,auditor,reviewer,review-finder}.md`
      plus `contract/loop.md` and `contract/review.md`.
-   - `ship-check/references/` mirrors `contract/agents/{builder,auditor,reviewer,review-finder}.md`
+   - `ship-check-contract/references/` mirrors `contract/agents/{builder,auditor,reviewer,review-finder}.md`
      plus `contract/review.md`.
-   - `session-continuity/references/` mirrors `contract/loop.md`.
+   - `session-continuity-contract/references/` mirrors `contract/loop.md`.
 4. **Both plugins stay zero-hook and omit a placeholder icon.** Neither
    `.claude-plugin/plugin.json` nor `.codex-plugin/plugin.json` registers hooks
    or commits a temporary binary icon until the owner chooses a permanent
    directory icon. The Codex plugin relies on the bundled
-   `agent-teams/references/*.md` (and `ship-check/references/*.md`) runtime
-   role bodies, while native `~/.codex/agents/*.toml` subagent files with
-   `sandbox_mode` remain managed by `python3 install.py --harness codex`.
+   `agent-teams-contract/references/*.md` (and
+   `ship-check-contract/references/*.md`) runtime role bodies, while native
+   `~/.codex/agents/*.toml` subagent files with `sandbox_mode` remain managed
+   by `python3 install.py --harness codex`.
 
 ## Consequences
 

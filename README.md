@@ -18,10 +18,10 @@ npx skills add malikshi/lowheat                           # all 4 self-contained
 npx skills add malikshi/lowheat --skill agents-contract   # or pick individual skills
 ```
 
-Every skill under `.agents/skills/` (`agents-contract`, `agent-teams`,
-`ship-check`, `session-continuity`) bundles the exact companion and subagent
-role references it routes to under `references/`, so full or single-skill
-installs work standalone with zero dead links.
+Every skill under `.agents/skills/` (`agents-contract`, `agent-teams-contract`,
+`ship-check-contract`, `session-continuity-contract`) bundles the exact
+companion and subagent role references it routes to under `references/`, so
+full or single-skill installs work standalone with zero dead links.
 
 ### 2. Claude Code Plugin (skills + 4 rendered subagents, zero hooks)
 
@@ -57,9 +57,10 @@ codex plugin add lowheat@lowheat
 ```
 
 The Codex plugin loads all 4 skills from `.agents/skills/` and bundled runtime
-role bodies under `agent-teams/references/*.md` (and `ship-check/references/*.md`)
-with zero hooks. Run `python3 install.py --harness codex` if you also want
-native `~/.codex/agents/*.toml` subagents (`sandbox_mode = "read-only"` /
+role bodies under `agent-teams-contract/references/*.md` (and
+`ship-check-contract/references/*.md`) with zero hooks. Run
+`python3 install.py --harness codex` if you also want native
+`~/.codex/agents/*.toml` subagents (`sandbox_mode = "read-only"` /
 `"workspace-write"`) and `~/.codex/AGENTS.md`.
 
 ### 4. Full 26-Harness Contract Installer (`python3 install.py`)
@@ -182,9 +183,11 @@ session after a refresh: instruction files and skill metadata are snapshotted at
 session start, so a running agent keeps the old copy.
 
 An older release shipped a `delete-comment` skill and `comment_budget.py`
-script (now folded into `codedna.md` prose). `install.py` only manages active
-skills under `.agents/skills`, so remove any leftover `skills/delete-comment`
-symlink or `~/.fx/skills/delete-comment` copy from earlier installs manually.
+script (now folded into `codedna.md` prose), and earlier pre-v1.0.0 commits used
+unprefixed names (`agent-teams`, `ship-check`, `session-continuity`) before
+aligning on the `*-contract` namespace. `install.py` only manages active skills
+under `.agents/skills`, so remove any leftover symlinks or `~/.fx/skills/*`
+copies from earlier installs manually.
 
 ### Keeping the mirrors in sync
 
@@ -196,13 +199,13 @@ Code plugin `agents/*.md` renders:
   `contract/AGENTS.md`), `commands.md` (from `contract/RTK.md`), and
   `codedna.md`, `semble.md`, `caveman.md`, `ponytail.md`, `loop.md`, `review.md`
   (from `contract/*.md`)
-- `.agents/skills/agent-teams/references/` — `builder.md`, `auditor.md`,
+- `.agents/skills/agent-teams-contract/references/` — `builder.md`, `auditor.md`,
   `reviewer.md`, `review-finder.md` (from `contract/agents/*.md`), plus
   `loop.md` and `review.md`
-- `.agents/skills/ship-check/references/` — `builder.md`, `auditor.md`,
+- `.agents/skills/ship-check-contract/references/` — `builder.md`, `auditor.md`,
   `reviewer.md`, `review-finder.md` (from `contract/agents/*.md`), plus
   `review.md`
-- `.agents/skills/session-continuity/references/` — `loop.md` (from
+- `.agents/skills/session-continuity-contract/references/` — `loop.md` (from
   `contract/loop.md`)
 - `agents/*.md` — Claude-rendered subagents (`reviewer.md`, `review-finder.md`,
   `auditor.md`, `builder.md`) generated from `contract/agents/*.md` for the
@@ -270,10 +273,10 @@ so prefer the installer for the per-harness layout and cleanup.
 | `contract/aider.conf.yml` | Aider config that reads the project `CONVENTIONS.md` alias |
 | `contract/continue.md` | Continue project rule that points at `AGENTS.md` and its companions |
 | `.agents/skills/agents-contract/SKILL.md` | Mandatory session-bootstrap skill and orchestration router across companions, workflow skills, and canonical subagents |
-| `.agents/skills/agent-teams/SKILL.md` | Autonomous native subagent delegation, context firewall, mechanical `WRITES:` gates, and 3-model verification panels |
-| `.agents/skills/ship-check/SKILL.md` | Autonomous shipping pipeline with read-only vs write stage routing (docs, derived tests, static audits, bounded remediation, `GO`/`NO-GO` Ship Packet) |
-| `.agents/skills/session-continuity/SKILL.md` | Autonomous in-flight tracking, verified git resume, handover packets, and step-7 retro into `RULES.md`/CodeDNA without tracked ledgers |
-| `.agents/skills/{agents-contract,agent-teams,ship-check,session-continuity}/references/*.md` | Standalone byte-identical mirrors of `contract/*.md` and `contract/agents/*.md`, synced automatically by `install.py` (do not edit directly) |
+| `.agents/skills/agent-teams-contract/SKILL.md` | Autonomous native subagent delegation, context firewall, mechanical `WRITES:` gates, and 3-model verification panels |
+| `.agents/skills/ship-check-contract/SKILL.md` | Autonomous shipping pipeline with read-only vs write stage routing (docs, derived tests, static audits, bounded remediation, `GO`/`NO-GO` Ship Packet) |
+| `.agents/skills/session-continuity-contract/SKILL.md` | Autonomous in-flight tracking, verified git resume, handover packets, and step-7 retro into `RULES.md`/CodeDNA without tracked ledgers |
+| `.agents/skills/{agents-contract,agent-teams-contract,ship-check-contract,session-continuity-contract}/references/*.md` | Standalone byte-identical mirrors of `contract/*.md` and `contract/agents/*.md`, synced automatically by `install.py` (do not edit directly) |
 | `.agents/skills/agents-contract/scripts/codedna_check.py` | CodeDNA checker — L1 header drift + out-of-contract comment content, 98 file suffixes, line-numbered (read-only). Skips tool-owned directories (`.claude`, `.codex`, `.commandcode`, editors) at any depth below the scanned path; `--exclude NAME` skips one more |
 | `docs/adr/` | Architecture Decision Records — one decision per file, `0000-template.md` to start |
 | `tests/test_codedna_check.py` | Tests for the checker (`python3 -m pytest tests`) |
@@ -328,7 +331,7 @@ widened to a model panel: the same definition body and the same brief
 dispatched to three models in one turn with per-run model overrides, never by
 pinning `model:` in a rendered definition (which would collapse the panel to
 that one model). `builder` runs single-model per unit card on strictly disjoint
-`WRITES:` paths. `review.md` → Model panel and `.agents/skills/agent-teams/SKILL.md`
+`WRITES:` paths. `review.md` → Model panel and `.agents/skills/agent-teams-contract/SKILL.md`
 hold the rules for dispatch, isolation, reading the spread, and counting a panel
 as one round.
 
@@ -352,7 +355,7 @@ names which controls were enforced vs instruction-only. Agents are written,
 never linked: the bytes differ per harness, and they are a user-scope surface —
 no project agent directory is assumed; `install.py` also renders Claude's
 plugin copies into `agents/*.md` and mirrors all four canonical bodies into
-`.agents/skills/agent-teams/references/` and `.agents/skills/ship-check/references/`
+`.agents/skills/agent-teams-contract/references/` and `.agents/skills/ship-check-contract/references/`
 so standalone skill installs, Codex plugin installs, and harnesses without an
 agent directory (`agy`, Pi, Cline, `fx`) still have byte-identical role
 definitions on disk. A file whose instructions you edited, or whose frontmatter
@@ -479,7 +482,7 @@ python3 bench/discovery_tokens.py /path/to/repo --query "renew user" --query "vp
 | [`jbarbier/CLAUDE.md`](https://github.com/jbarbier/CLAUDE.md) | Operating-contract influence — complete real fixes, search before building, verify before completion |
 | [`multica-ai/andrej-karpathy-skills`](https://github.com/multica-ai/andrej-karpathy-skills) | Karpathy behavioral guidelines — think before acting, simplicity first, surgical changes |
 | [`affaan-m/ECC`](https://github.com/affaan-m/ECC) | Rule packs for coding style, security, testing, git workflow, code review |
-| [`phuryn/product-engineering`](https://github.com/phuryn/product-engineering) | `code-review`, `independent-review`, `agent-teams`, `ai-shipping`, and `agent-harness` cores — adapted into autonomous native subagents (`reviewer`, `review-finder`, `builder`, `auditor`) and workflow skills (`agent-teams`, `ship-check`, `session-continuity`) with zero external CLI calls |
+| [`phuryn/product-engineering`](https://github.com/phuryn/product-engineering) | `code-review`, `independent-review`, `agent-teams`, `ai-shipping`, and `agent-harness` cores — adapted into autonomous native subagents (`reviewer`, `review-finder`, `builder`, `auditor`) and workflow skills (`agent-teams-contract`, `ship-check-contract`, `session-continuity-contract`) with zero external CLI calls |
 | [`Larens94/codedna`](https://github.com/Larens94/codedna) | CodeDNA source-annotation convention — hand-applied; lowheat ships its own read-only checker |
 
 ## License

@@ -362,7 +362,7 @@ class InstallerTestCase(unittest.TestCase):
             self.assertIsNone(spec.agent_dir, name)
             references = (
                 self.home / spec.config_dir / (spec.skill_dir or "skills")
-                / "agent-teams" / "references"
+                / "agent-teams-contract" / "references"
             )
             with self.subTest(harness=name):
                 for source in sorted(install.AGENTS_DIR.glob("*.md")):
@@ -707,7 +707,12 @@ class InstallerTestCase(unittest.TestCase):
     def test_every_repo_skill_is_installed_not_just_the_contract_skill(self) -> None:
         real_names = {skill.name for skill in install.SKILL_DIRS}
         self.assertEqual(
-            {"agents-contract", "agent-teams", "ship-check", "session-continuity"},
+            {
+                "agents-contract",
+                "agent-teams-contract",
+                "ship-check-contract",
+                "session-continuity-contract",
+            },
             real_names,
         )
         self.assertNotIn("delete-comment", real_names)
@@ -936,7 +941,7 @@ class MirrorTestCase(unittest.TestCase):
         self.assertTrue(all(action == "unchanged" for _, action in targets), targets)
 
     def test_agent_references_mirror_every_canonical_agent_byte_identically(self) -> None:
-        team_skill = Path(tempfile.mkdtemp()) / "agent-teams"
+        team_skill = Path(tempfile.mkdtemp()) / "agent-teams-contract"
         team_skill.mkdir(parents=True)
         self.addCleanup(lambda: __import__("shutil").rmtree(team_skill.parent, ignore_errors=True))
 
@@ -954,12 +959,12 @@ class MirrorTestCase(unittest.TestCase):
         skills_dir = Path(tempfile.mkdtemp()) / "skills"
         self.addCleanup(lambda: __import__("shutil").rmtree(skills_dir.parent, ignore_errors=True))
         expected = {
-            skills_dir / "agent-teams" / "references" / "loop.md": install.CONTRACT_DIR / "loop.md",
-            skills_dir / "agent-teams" / "references" / "review.md": install.CONTRACT_DIR / "review.md",
-            skills_dir / "ship-check" / "references" / "review.md": install.CONTRACT_DIR / "review.md",
-            skills_dir / "session-continuity" / "references" / "loop.md": install.CONTRACT_DIR / "loop.md",
+            skills_dir / "agent-teams-contract" / "references" / "loop.md": install.CONTRACT_DIR / "loop.md",
+            skills_dir / "agent-teams-contract" / "references" / "review.md": install.CONTRACT_DIR / "review.md",
+            skills_dir / "ship-check-contract" / "references" / "review.md": install.CONTRACT_DIR / "review.md",
+            skills_dir / "session-continuity-contract" / "references" / "loop.md": install.CONTRACT_DIR / "loop.md",
             **{
-                skills_dir / "ship-check" / "references" / source.name: source
+                skills_dir / "ship-check-contract" / "references" / source.name: source
                 for source in sorted(install.AGENTS_DIR.glob("*.md"))
             },
         }
