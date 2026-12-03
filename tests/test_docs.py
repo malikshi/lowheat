@@ -2,12 +2,12 @@
 
 exports: class DocsTestCase
 used_by: none
-rules:   Assert structure and source-to-mirror equality without writing files. The contract must stay thin and under the 24,000-byte per-file rule cap, reference companions by name rather than importing them; every reference path each skill names must exist inside that skill's own directory, all 20 skill reference mirrors and Claude plugin agents must match their contract sources, the skill and contract must agree on precedence, gates, trailers, and the compliance record, the README companion prose must name every registered companion, plugin manifests and skill metadata must keep version parity with pyproject.toml, the caveman and ponytail companions must stay text-only without upstream skill, plugin, binary, layer, or slash-command references, the semble companion must track verified 0.8.0 MCP and subagent usage without bare clear commands, the RTK companion must track verified 1.3.0 infra/git/recall/gain surfaces, the CodeDNA companion must match codedna_check.py's docstring, flag, exit-code, and suffix contracts, the review companion must pin the upstream taxonomy and reviewer-fallback gates, and its model-panel naming must dispatch catalog-printed ids without hardcoded personal aliases.
-agent:   fx | unknown | 2026-11-26 | unknown | allowed catalog-printed bare aliases in the panel, kept the no-hard-coded-provider rule
+rules:   Assert structure and source-to-mirror equality without writing files. The contract must stay thin and under the 24,000-byte per-file rule cap, reference companions by name rather than importing them; every reference path each skill names must exist inside that skill's own directory, all 20 skill reference mirrors and Claude plugin agents must match their contract sources, the skill and contract must agree on precedence, gates, trailers, and the compliance record, the README companion prose must name every registered companion, plugin manifests and skill metadata must keep version parity with pyproject.toml, the caveman and ponytail companions must stay text-only without upstream skill, plugin, binary, layer, or slash-command references, the semble companion must track verified 0.8.0 MCP and subagent usage without bare clear commands, the RTK companion must track verified 1.3.0 infra/git/recall/gain surfaces, the CodeDNA companion must match codedna_check.py's docstring, flag, exit-code, and suffix contracts, and the review companion must pin the upstream taxonomy, reviewer-fallback gates, un-nested subsection hierarchy, canonical report/subject/loop-cap alignment with AGENTS.md, and catalog-printed model-panel naming without hardcoded personal aliases.
 agent:   gemini-4-neon | google | 2026-11-27 | eec2bc8a-0dbb-4284-b7f1-f972f688df68 | covered 4 canonical subagents, read-only vs workspace-write access profiles, and 3 autonomous workflow skills
 agent:   gemini-4-carbon | google | 2026-11-27 | 9ec49824-9829-4aa5-b278-4928d5702b9c | pinned closed skill frontmatter, 4-layer orchestration routing, 3-agent model panel, and skill diet
 agent:   gemini-4-neon | google | 2026-12-03 | bcc23aea-cf9e-4fae-9fa3-93db28d164e6 | covered engineering+general contract, 20 standalone skill mirrors, skill metadata parity, and Claude/Codex plugin manifests
 agent:   gemini-4-neon | google | 2026-12-03 | e07d18d7-58fe-4186-873e-72e887bf7cb8 | pinned caveman/ponytail cores, semble 0.8.0, RTK 1.3.0, and codedna.md checker parity
+agent:   gemini-4-neon | google | 2026-12-03 | e07d18d7-58fe-4186-873e-72e887bf7cb8 | pinned review.md hierarchy, report/severity/loop-cap alignment, and normalized wrap-sensitive marker checks
 message: Kept above the 800-line soft ceiling as one cohesive contract/packaging guardrail suite until suite reorganization.
 """
 
@@ -195,7 +195,7 @@ class DocsTestCase(unittest.TestCase):
                 self.assertIn(f"`{name}`", prose.group())
 
     def test_review_companion_pins_upstream_taxonomy_and_reviewer_fallback(self) -> None:
-        review = (install.CONTRACT_DIR / "review.md").read_text(encoding="utf-8")
+        review = " ".join((install.CONTRACT_DIR / "review.md").read_text(encoding="utf-8").split())
         contract = AGENTS.read_text(encoding="utf-8")
 
         for marker in (
@@ -221,11 +221,59 @@ class DocsTestCase(unittest.TestCase):
             "fix that did not need to happen is itself",
             "Before the first release",
             "Split by contiguous commits or by complete",
-            "by surface when it does not",
+            "complete area or surface covering every changed file",
         ):
             with self.subTest(marker=marker):
                 self.assertIn(marker, review)
         self.assertIn("Never skip", contract)
+
+    def test_review_companion_aligns_report_gates_and_hierarchy(self) -> None:
+        raw = (install.CONTRACT_DIR / "review.md").read_text(encoding="utf-8")
+        review = " ".join(raw.split())
+        contract = " ".join(AGENTS.read_text(encoding="utf-8").split())
+
+        headings = (
+            "### Selection and isolation",
+            "### When, subject, and brief",
+            "### Model panel",
+            "### Triage — mandatory before acting",
+            "### Stopping rule and recording",
+        )
+        positions = [raw.index(f"\n{heading}\n") for heading in headings]
+        self.assertEqual(sorted(positions), positions)
+        for marker in (
+            "Never review your own family's work",
+            "Read-only controls:",
+            "[Severity] [Dimension] [INTRODUCED|PRE-EXISTING]",
+            "Examined (with/without findings):",
+            "Not applicable (reason):",
+            "Not examined / essential unknowns (reason):",
+            "git diff HEAD --stat",
+            "git status --porcelain -uall",
+            "git hash-object -t tree /dev/null",
+            'BASE=$(git merge-base HEAD "$RELEASED") || exit 1',
+            "the coordinator confirms an unchanged worktree afterward",
+            "Outside git, list exact artifact",
+            "contradictory clauses across sections",
+            "silently dropped obligations at handoffs",
+            "3 remediation rounds",
+            "2 rounds without new evidence",
+            ">80% context pressure",
+        ):
+            with self.subTest(review_marker=marker):
+                self.assertIn(marker, review)
+        for retired in ("Never review another family's work", "Scope who-decided writes", '(or "$RELEASED...HEAD")'):
+            self.assertNotIn(retired, review)
+        self.assertIn("Clear only with no CRITICAL/HIGH of any age and no INTRODUCED MEDIUM", contract)
+        self.assertNotIn("WARN — fix first", contract)
+        self.assertNotIn("Approve only with no CRITICAL/HIGH (security review also blocks HIGH)", contract)
+        for name in ("reviewer.md", "auditor.md"):
+            agent = " ".join((install.AGENTS_DIR / name).read_text(encoding="utf-8").split())
+            with self.subTest(agent=name):
+                self.assertIn("CRITICAL and HIGH (any age) and INTRODUCED MEDIUM block", agent)
+                self.assertIn("PRE-EXISTING MEDIUM defers with a reason and revisit trigger", agent)
+                for stale in ("HIGH should fix", "MEDIUM needs a ", "no unresolved CRITICAL/HIGH defects"):
+                    self.assertNotIn(stale, agent)
 
     def test_review_companion_pins_both_engines(self) -> None:
         contract = AGENTS.read_text(encoding="utf-8")
@@ -339,12 +387,13 @@ class DocsTestCase(unittest.TestCase):
                     self.assertNotIn(phrase, text)
 
     def test_review_companion_pins_the_model_panel(self) -> None:
-        review = (install.CONTRACT_DIR / "review.md").read_text(encoding="utf-8")
+        raw = (install.CONTRACT_DIR / "review.md").read_text(encoding="utf-8")
+        review = " ".join(raw.split())
         contract = AGENTS.read_text(encoding="utf-8")
         skill = SKILL.read_text(encoding="utf-8")
 
+        self.assertIn("### Model panel", raw)
         for marker in (
-            "### Model panel",
             "byte-identical",
             "Members never see each other",
             "A panel is one round, not three",
@@ -362,9 +411,9 @@ class DocsTestCase(unittest.TestCase):
         self.assertIn("`review-finder`, or `auditor` body plus", skill)
 
     def test_a_panel_prompt_carries_the_definition_body_for_both_agents(self) -> None:
-        review = (install.CONTRACT_DIR / "review.md").read_text(encoding="utf-8")
+        review = " ".join((install.CONTRACT_DIR / "review.md").read_text(encoding="utf-8").split())
 
-        self.assertIn("that agent's full\ndefinition body", review)
+        self.assertIn("that agent's full definition body", review)
         self.assertIn("for `review-finder` it names the flow", review)
         self.assertIn("**Naming the models.**", review)
         self.assertIn("Pick one provider that the session can already reach", review)
@@ -372,13 +421,13 @@ class DocsTestCase(unittest.TestCase):
         self.assertNotIn("the `reviewer` body plus", review)
 
     def test_panel_naming_dispatches_catalog_ids_and_bans_no_alias_set(self) -> None:
-        review = (install.CONTRACT_DIR / "review.md").read_text(encoding="utf-8")
+        review = " ".join((install.CONTRACT_DIR / "review.md").read_text(encoding="utf-8").split())
 
         self.assertIn("Do not hard-code a provider", review)
         self.assertNotIn("personal aliases", review)
         self.assertIn("bare alias when it prints bare", review)
         self.assertIn("qualify it with the provider prefix or drop", review)
-        self.assertIn("a name the catalog\ndoes not serve is not a member", review)
+        self.assertIn("a name the catalog does not serve is not a member", review)
         self.assertIn("swap one member out", review)
         self.assertIn("say the panel spans two families", review)
         for alias in ("opus-model", "sonnet-model", "haiku-model"):

@@ -65,9 +65,9 @@ git status --porcelain -uall
   checks (or rubric/source verification for non-code deliverables), up-to-date
   shipping docs (`docs/`) or required handoff sections, clean env/secrets
   separation, explicit rollback or revision path, no unresolved CRITICAL/HIGH
-  defects, and a concrete post-release verification checklist. Emit `GATE: GO`
-  or `GATE: NO-GO` with blocking reasons. Never execute a deploy or production
-  mutation.
+  (any age) or INTRODUCED MEDIUM defects, and a concrete post-release
+  verification checklist. Emit `GATE: GO` or `GATE: NO-GO` with blocking
+  reasons. Never execute a deploy or production mutation.
 
 ## Method and five-element promotion
 
@@ -112,8 +112,9 @@ Coverage:
   Not examined / essential unknowns (reason):
 ```
 
-CRITICAL blocks; HIGH should fix before ship; MEDIUM needs a fix or recorded
-reason; LOW is optional.
+CRITICAL and HIGH (any age) and INTRODUCED MEDIUM block ship; PRE-EXISTING
+MEDIUM defers with a reason and revisit trigger; LOW is optional and recorded
+with its round number.
 
 ## Rules
 

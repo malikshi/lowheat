@@ -1,6 +1,6 @@
 # Agent Instructions
 
-Contract-Version: 2026-12-03.7
+Contract-Version: 2026-12-03.8
 
 Thin cross-agent operating core for software engineering and general work
 (research, writing, analysis, planning, operations); companions and workflow
@@ -359,12 +359,12 @@ unreadable subjects fail.
 
 | Level | Meaning | Action |
 |---|---|---|
-| CRITICAL | Security or data loss risk | BLOCK — fix first |
-| HIGH | Bug or significant quality issue | WARN — fix first |
-| MEDIUM | Maintainability / >800-line file | INFO — fix or record reason |
-| LOW | Style or minor suggestion | NOTE — optional |
+| CRITICAL | Security, data loss, or crossed user line | BLOCK — fix first (any age) |
+| HIGH | Real defect or broken contract | BLOCK — fix first (any age) |
+| MEDIUM | Localized quality/design defect or >800-line file | Fix if INTRODUCED; defer PRE-EXISTING with reason + revisit trigger |
+| LOW | Rare/minor issue or style | NOTE — optional; record with round number |
 
-Approve only with no CRITICAL/HIGH (security review also blocks HIGH).
+Clear only with no CRITICAL/HIGH of any age and no INTRODUCED MEDIUM.
 
 ## Environment & Source Repositories
 

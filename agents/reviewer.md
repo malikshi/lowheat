@@ -74,8 +74,9 @@ Read-only controls:  <enforced sandbox | tool allowlist | instruction-only shell
   Verification: what was executed versus established from source
 ```
 
-CRITICAL blocks; HIGH should fix first; MEDIUM needs a reason to ship; LOW is
-optional. Close with coverage — examined with and without findings, not
+CRITICAL and HIGH (any age) and INTRODUCED MEDIUM block; PRE-EXISTING MEDIUM
+defers with a reason and revisit trigger; LOW is optional and recorded with its
+round number. Close with coverage — examined with and without findings, not
 applicable with a reason, not examined with a reason — and the limits of static
 review.
 
