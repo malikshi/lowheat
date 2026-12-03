@@ -7,6 +7,7 @@ agent:   fx | unknown | 2026-11-05 | unknown | added the documented-CLI contract
 agent:   fx | unknown | 2026-11-06 | unknown | added regressions for upstream exports/used_by forms: a return type is not a symbol, every `|`-joined consumer is checked, an ASCII `->` is accepted
 agent:   fx | unknown | 2026-11-06 | unknown | added fixture rows for the template families and regressions for banner/declaration placement, AST exports, and the used_by import proof
 agent:   antigravity | google | 2026-11-07 | 36039219-77f4-44e2-9830-d1fb34127935 | tested AGENTS.md contract examples, header_text, and bare import isolation
+agent:   gemini-4-neon | google | 2026-12-03 | e07d18d7-58fe-4186-873e-72e887bf7cb8 | added regressions for single-file used_by proof, Python L1 15-word description cap, and TODO-above-declaration reporting
 message: Kept above the 800-line soft ceiling as one cohesive CodeDNA checker test suite until suite reorganization.
 """
 
@@ -1140,6 +1141,64 @@ class HeaderShapeTestCase(CodednaCheckTestCase):
         findings = self.checker.check_comment_content(path)
         self.assertEqual(1, len(findings), findings)
         self.assertIn("summary line holds", findings[0], findings)
+
+    def test_single_file_scan_verifies_unscanned_used_by_consumer(self) -> None:
+        self.write(
+            "src/a.py",
+            CLEAN_MODULE.replace("exports: helper", "exports: none")
+            + "\n\nfrom src.b import helper\n",
+        )
+        self.write("src/c.py", CLEAN_MODULE.replace("exports: helper", "exports: none"))
+        target = self.write(
+            "src/b.py",
+            CLEAN_MODULE.replace("used_by: none", "used_by: src/a.py → helper"),
+        )
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = self.checker.main([str(target), "--root", str(self.root)])
+        self.assertEqual(0, rc, buf.getvalue())
+        target_bad = self.write(
+            "src/b.py",
+            CLEAN_MODULE.replace("used_by: none", "used_by: src/c.py → helper"),
+        )
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = self.checker.main([str(target_bad), "--root", str(self.root)])
+        self.assertEqual(1, rc, buf.getvalue())
+        self.assertIn("used_by consumer does not import this module: src/c.py", buf.getvalue())
+
+    def test_python_l1_summary_cap_excludes_filename(self) -> None:
+        fifteen = " ".join(f"w{i}" for i in range(1, 16))
+        sixteen = " ".join(f"w{i}" for i in range(1, 17))
+        ok = self.write(
+            "src/ok.py",
+            CLEAN_MODULE.replace(
+                "sample.py — Example module used by the checker tests.",
+                f"ok.py — {fifteen}.",
+            ),
+        )
+        too_long = self.write(
+            "src/long.py",
+            CLEAN_MODULE.replace(
+                "sample.py — Example module used by the checker tests.",
+                f"long.py — {sixteen}.",
+            ),
+        )
+        self.assertEqual([], self.checker.check_comment_content(ok))
+        findings = self.checker.check_comment_content(too_long)
+        self.assertEqual(1, len(findings), findings)
+        self.assertIn("summary line holds 16 words", findings[0], findings)
+
+    def test_todo_above_declaration_reports_todo_not_word_cap(self) -> None:
+        body = GO_CLEAN.replace(
+            "func helper() int { return 1 }",
+            "// TODO: fix auth\nfunc helper() int { return 1 }",
+        )
+        path = self.write("src/sample.go", body)
+        findings = self.checker.check_comment_content(path)
+        self.assertEqual(1, len(findings), findings)
+        self.assertIn("TODO", findings[0], findings)
+        self.assertNotIn("summary line holds", findings[0], findings)
 
     def test_agent_entries_past_five_with_dates_are_reported(self) -> None:
         entries = "\n".join(

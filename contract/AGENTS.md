@@ -1,6 +1,6 @@
 # Agent Instructions
 
-Contract-Version: 2026-12-03.6
+Contract-Version: 2026-12-03.7
 
 Thin cross-agent operating core for software engineering and general work
 (research, writing, analysis, planning, operations); companions and workflow
@@ -239,8 +239,9 @@ Hand-applied annotation convention (`codedna.md`); no upstream binary or hook �
 the skill ships its own read-only checker and git is the audit log.
 
 - **Only comment content.** No prose, commented-out code, `TODO`/`FIXME`, or
-  dividers. Tool directives, license headers, and user-visible docstrings are
-  exempt.
+  dividers. Tool directives, shebangs, SPDX license lines, and registered line
+  doc-comment markers (`///`, `//!`, `##`) are exempt (`/** */` block doc
+  comments and Python docstrings are still checked).
 - **L1 header.** `filename — description` (≤15 words), `exports:`, `used_by:`,
   optional `related:`, `rules:`, ≤5 `agent:` lines (+ optional `message:`).
 - **L2 & inline.** Public functions carry `Rules:` unless trivial; inline

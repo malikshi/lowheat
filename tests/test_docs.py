@@ -2,12 +2,12 @@
 
 exports: class DocsTestCase
 used_by: none
-rules:   Assert structure and source-to-mirror equality without writing files. The contract must stay thin and under the 24,000-byte per-file rule cap, reference companions by name rather than importing them; every reference path each skill names must exist inside that skill's own directory, all 20 skill reference mirrors and Claude plugin agents must match their contract sources, the skill and contract must agree on precedence, gates, trailers, and the compliance record, the README companion prose must name every registered companion, plugin manifests and skill metadata must keep version parity with pyproject.toml, the caveman and ponytail companions must stay text-only without upstream skill, plugin, binary, layer, or slash-command references, the semble companion must track verified 0.8.0 MCP and subagent usage without bare clear commands, the RTK companion must track verified 1.3.0 infra/git/recall/gain surfaces, the review companion must pin the upstream taxonomy and reviewer-fallback gates, and its model-panel naming must dispatch catalog-printed ids without hardcoded personal aliases.
+rules:   Assert structure and source-to-mirror equality without writing files. The contract must stay thin and under the 24,000-byte per-file rule cap, reference companions by name rather than importing them; every reference path each skill names must exist inside that skill's own directory, all 20 skill reference mirrors and Claude plugin agents must match their contract sources, the skill and contract must agree on precedence, gates, trailers, and the compliance record, the README companion prose must name every registered companion, plugin manifests and skill metadata must keep version parity with pyproject.toml, the caveman and ponytail companions must stay text-only without upstream skill, plugin, binary, layer, or slash-command references, the semble companion must track verified 0.8.0 MCP and subagent usage without bare clear commands, the RTK companion must track verified 1.3.0 infra/git/recall/gain surfaces, the CodeDNA companion must match codedna_check.py's docstring, flag, exit-code, and suffix contracts, the review companion must pin the upstream taxonomy and reviewer-fallback gates, and its model-panel naming must dispatch catalog-printed ids without hardcoded personal aliases.
 agent:   fx | unknown | 2026-11-26 | unknown | allowed catalog-printed bare aliases in the panel, kept the no-hard-coded-provider rule
 agent:   gemini-4-neon | google | 2026-11-27 | eec2bc8a-0dbb-4284-b7f1-f972f688df68 | covered 4 canonical subagents, read-only vs workspace-write access profiles, and 3 autonomous workflow skills
 agent:   gemini-4-carbon | google | 2026-11-27 | 9ec49824-9829-4aa5-b278-4928d5702b9c | pinned closed skill frontmatter, 4-layer orchestration routing, 3-agent model panel, and skill diet
 agent:   gemini-4-neon | google | 2026-12-03 | bcc23aea-cf9e-4fae-9fa3-93db28d164e6 | covered engineering+general contract, 20 standalone skill mirrors, skill metadata parity, and Claude/Codex plugin manifests
-agent:   gemini-4-neon | google | 2026-12-03 | e07d18d7-58fe-4186-873e-72e887bf7cb8 | pinned text-only caveman/ponytail cores, semble 0.8.0 MCP+subagent, and RTK 1.3.0 surfaces
+agent:   gemini-4-neon | google | 2026-12-03 | e07d18d7-58fe-4186-873e-72e887bf7cb8 | pinned caveman/ponytail cores, semble 0.8.0, RTK 1.3.0, and codedna.md checker parity
 message: Kept above the 800-line soft ceiling as one cohesive contract/packaging guardrail suite until suite reorganization.
 """
 
@@ -532,6 +532,49 @@ class DocsTestCase(unittest.TestCase):
         for text in (codedna, mirror):
             self.assertIn("read-only checker", text)
         self.assertNotIn("There is no binary, validator", contract)
+
+    def test_codedna_companion_matches_checker_contract(self) -> None:
+        import importlib.util
+
+        spec_path = install.SKILL_DIR / "scripts" / "codedna_spec.py"
+        spec = importlib.util.spec_from_file_location("codedna_spec_guard", spec_path)
+        assert spec is not None and spec.loader is not None
+        codedna_spec = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(codedna_spec)
+        codedna = (install.CONTRACT_DIR / "codedna.md").read_text(encoding="utf-8")
+        contract = AGENTS.read_text(encoding="utf-8")
+
+        for marker in (
+            "## Checker (`codedna_check.py`)",
+            f"**{len(codedna_spec.SOURCE_SUFFIXES)}**",
+            "bare wrapped continuation lines",
+            "title line within\nthe first 40 lines",
+            "`--root ROOT`",
+            "`--skip-content`",
+            "`--exclude NAME`",
+            "`0` clean, `1` one or more findings, `2` missing path",
+            f"{len(codedna_spec.DEFAULT_IGNORED_DIRS)} default directories",
+            f"{len(codedna_spec.TOOL_OWNED_DIRS)} tool-owned dot-directories",
+            "heredocs outside shell (Ruby, Perl, PHP)",
+            "single-line `/++` in D",
+            "`/** ... */` block doc comments",
+            "Rules: check the amount",
+            "generic fallback profile",
+        ):
+            with self.subTest(codedna_marker=marker):
+                self.assertIn(marker, codedna)
+        self.assertIn("registered line\n  doc-comment markers", contract)
+        self.assertIn("Python docstrings are still checked", contract)
+        self.assertNotIn("user-visible docstrings are\n  exempt", contract)
+        for retired in (
+            "ZiVPN",
+            "indented beneath `agent:`",
+            "and the earlier suffix set",
+            "`rules: check the amount`",
+            "PowerShell) may still scan",
+        ):
+            with self.subTest(retired=retired):
+                self.assertNotIn(retired, codedna)
 
     def test_comment_audit_categories_and_homes_are_pinned(self) -> None:
         codedna = (install.CONTRACT_DIR / "codedna.md").read_text(encoding="utf-8")

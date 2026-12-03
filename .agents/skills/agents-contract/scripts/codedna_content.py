@@ -3,12 +3,12 @@
 exports: check_comment_content | check_examples
 used_by: .agents/skills/agents-contract/scripts/codedna_check.py → check_comment_content and check_examples [cascade]
 rules:   Permitted content is fixed: a declaration summary, L1 field lines, Rules:/message: lines and their continuations; the scan is line- and span-based and errs toward reporting — a false positive means the comment belongs under Rules:/message:. Data lines (heredoc bodies) are never comments, and a first-line `#!` is a shebang in every dialect.
-agent:   grok-4.6 | xai | 2026-10-31 | unknown | exempted a first-line `#!` in every dialect after Python probe scripts reported their shebang as prose
 agent:   grok-4.6 | xai | 2026-10-31 | unknown | comments now come from profile-derived spans only, so a marker at the start of a multi-line string line is code; doc markers and reconstructed directives are exempt
 agent:   fx | unknown | 2026-11-05 | unknown | split Python content scanning out of check_comment_content
 agent:   unknown | nexrouter | 2026-11-21 | unknown | exposed _comment_bodies and _is_directive_body to comment_budget.py and declared the consumer
 agent:   gemini-4-neon | google | 2026-11-26 | d7bcc136-70e7-4923-8114-ec7f030fb78d | removed deleted comment_budget.py from used_by
-message: The scan is line- and span-based: a permitted summary line needs a declaration below it, and when unsure it reports. Known gaps: heredoc and here-string bodies outside shell (Ruby, Perl, PHP, PowerShell) can read as comments; an unterminated shell heredoc body reports as prose, because a missing terminator must never silence the rest of the file. In contract examples, repeat a field label on every docstring line after the summary.
+agent:   gemini-4-neon | google | 2026-12-03 | e07d18d7-58fe-4186-873e-72e887bf7cb8 | dropped stale PowerShell gap, excluded L1 filename from 15-word summary cap, and checked TODO markers before summary-cap reporting
+message: The scan is line- and span-based: a permitted summary line needs a declaration below it, and when unsure it reports. Known gaps: heredoc bodies outside shell (Ruby, Perl, PHP) can read as comments; an unterminated shell heredoc body reports as prose, because a missing terminator must never silence the rest of the file. In contract examples, repeat a field label on every docstring line after the summary.
 """
 from __future__ import annotations
 
@@ -20,6 +20,7 @@ from typing import NamedTuple
 from codedna_headers import _header_entries
 from codedna_masking import _python_scan_inputs, _shell_heredoc_lines, mask_code
 from codedna_spec import (
+    EM_DASH,
     L1_FIELDS,
     L2_FIELDS,
     SUMMARY_WORD_LIMIT,
@@ -78,7 +79,12 @@ def _docstring_findings(docstring: str, allowed_fields, where: str) -> list[str]
     if not lines:
         return findings
     summary = lines[0].strip()
-    summary_words = _word_count(summary)
+    summary_text = (
+        summary.split(EM_DASH, 1)[1].strip()
+        if allowed_fields == L1_FIELDS and EM_DASH in summary
+        else summary
+    )
+    summary_words = _word_count(summary_text)
     if summary_words > SUMMARY_WORD_LIMIT:
         findings.append(
             f"{where}: summary line holds {summary_words} words; cap is {SUMMARY_WORD_LIMIT}: {summary[:60]}"
@@ -371,6 +377,10 @@ def _classify_content(
 
     Rules:   A summary line needs the declaration probe below it; TODO markers and code-shaped bodies report their own messages.
     """
+    if _TODO_MARKER.search(inner):
+        return [
+            f"{index + 1}: mid-stream TODO marker outside Rules:/message: — port it to a Rules block or delete: {inner[:60]}"
+        ]
     masked_code = context.masked[index].strip()
     if _summary_permitted(
         context.profile,
@@ -382,14 +392,10 @@ def _classify_content(
         state.paren_group_depth,
         state.paren_depth,
     ):
-        if _word_count(inner) <= SUMMARY_WORD_LIMIT and not _TODO_MARKER.search(inner):
+        if _word_count(inner) <= SUMMARY_WORD_LIMIT:
             return []
         return [
             f"{index + 1}: summary line holds {_word_count(inner)} words; cap is {SUMMARY_WORD_LIMIT}: {inner[:60]}"
-        ]
-    if _TODO_MARKER.search(inner):
-        return [
-            f"{index + 1}: mid-stream TODO marker outside Rules:/message: — port it to a Rules block or delete: {inner[:60]}"
         ]
     if _CODEISH_LINE.search(inner):
         return [f"{index + 1}: commented-out code is outside the permitted content: {inner[:60]}"]

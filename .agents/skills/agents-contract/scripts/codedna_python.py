@@ -7,6 +7,7 @@ related: codedna_headers.py owns the used_by path check; this module supplies th
 rules:   Parse, never execute. An unparseable file yields None from module_symbols and no imports, so the caller falls back to text scanning instead of reporting drift it cannot prove. Only the declared direction is judged — a header never has to enumerate every public name. A used_by consumer is proven by a matching module import; a relative import resolves against the consumer's own package, and no symbol-level match is attempted.
 agent:   fx | unknown | 2026-11-06 | unknown | extracted the Python facts the checker was doing with regexes: ast symbol set and reverse-import graph
 agent:   antigravity | google | 2026-11-07 | 36039219-77f4-44e2-9830-d1fb34127935 | scoped bare import match to siblings and case-insensitive .py check via suffix_for
+agent:   gemini-4-neon | google | 2026-12-03 | e07d18d7-58fe-4186-873e-72e887bf7cb8 | verified declared used_by consumers outside scanned paths via imports_of so single-file scans do not false-fail
 """
 from __future__ import annotations
 
@@ -186,6 +187,8 @@ def used_by_findings(
                 continue
             declared_paths.add(consumer)
             if consumer == path.resolve() or consumer in importers:
+                continue
+            if any(_matches(module, imp, path.resolve(), consumer) for imp in imports_of(consumer, root)):
                 continue
             if _loads_by_importlib(consumer):
                 continue
