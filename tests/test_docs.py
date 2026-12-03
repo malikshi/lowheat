@@ -2,12 +2,12 @@
 
 exports: class DocsTestCase
 used_by: none
-rules:   Assert structure and source-to-mirror equality without writing files. The contract must stay thin and under the 24,000-byte per-file rule cap, reference companions by name rather than importing them; every reference path each skill names must exist inside that skill's own directory, all 20 skill reference mirrors and Claude plugin agents must match their contract sources, the skill and contract must agree on precedence, gates, trailers, and the compliance record, the README companion prose must name every registered companion, plugin manifests and skill metadata must keep version parity with pyproject.toml, the caveman and ponytail companions must stay text-only without upstream skill, plugin, binary, layer, or slash-command references, the semble companion must track verified 0.8.0 MCP and subagent usage without bare clear commands, the RTK companion must track verified 1.3.0 infra/git/recall/gain surfaces, the CodeDNA companion must match codedna_check.py's docstring, flag, exit-code, and suffix contracts, the loop companion must align with builder's 9-field unit return, review.md's ship gate, and session-continuity-contract's resume/retro/handover contracts, and the review companion must pin the upstream taxonomy, reviewer-fallback gates, un-nested subsection hierarchy, canonical report/subject/loop-cap alignment with AGENTS.md, and catalog-printed model-panel naming without hardcoded personal aliases.
-agent:   gemini-4-carbon | google | 2026-11-27 | 9ec49824-9829-4aa5-b278-4928d5702b9c | pinned closed skill frontmatter, 4-layer orchestration routing, 3-agent model panel, and skill diet
+rules:   Assert structure and source-to-mirror equality without writing files. The contract must stay thin and under the 24,000-byte per-file rule cap, reference companions by name rather than importing them; every reference path each skill names must exist inside that skill's own directory, all 20 skill reference mirrors and Claude plugin agents must match their contract sources, the skill and contract must agree on precedence, gates, trailers, companion alignment, and the compliance record, the README companion prose must name every registered companion, plugin manifests and skill metadata must keep version parity with pyproject.toml, the caveman and ponytail companions must stay text-only without upstream skill, plugin, binary, layer, or slash-command references, the semble companion must track verified 0.8.0 MCP and subagent usage without bare clear commands, the RTK companion must track verified 1.3.0 infra/git/recall/gain surfaces, the CodeDNA companion must match codedna_check.py's docstring, flag, exit-code, and suffix contracts, the loop companion must align with builder's 9-field unit return, review.md's ship gate, and session-continuity-contract's resume/retro/handover contracts, and the review companion must pin the upstream taxonomy, reviewer-fallback gates, un-nested subsection hierarchy, canonical report/subject/loop-cap alignment with AGENTS.md, and catalog-printed model-panel naming without hardcoded personal aliases.
 agent:   gemini-4-neon | google | 2026-12-03 | bcc23aea-cf9e-4fae-9fa3-93db28d164e6 | covered engineering+general contract, 20 standalone skill mirrors, skill metadata parity, and Claude/Codex plugin manifests
 agent:   gemini-4-neon | google | 2026-12-03 | e07d18d7-58fe-4186-873e-72e887bf7cb8 | pinned caveman/ponytail cores, semble 0.8.0, RTK 1.3.0, and codedna.md checker parity
 agent:   gemini-4-neon | google | 2026-12-03 | e07d18d7-58fe-4186-873e-72e887bf7cb8 | pinned review.md hierarchy, report/severity/loop-cap alignment, and normalized wrap-sensitive marker checks
 agent:   gemini-4-neon | google | 2026-12-03 | e07d18d7-58fe-4186-873e-72e887bf7cb8 | pinned loop.md builder-return, TDD/CodeDNA, review-gate, and continuity-handover alignment
+agent:   gemini-4-neon | google | 2026-12-04 | e07d18d7-58fe-4186-873e-72e887bf7cb8 | pinned AGENTS.md and agents-contract SKILL.md cross-companion parity
 message: Kept above the 800-line soft ceiling as one cohesive contract/packaging guardrail suite until suite reorganization.
 """
 
@@ -200,6 +200,45 @@ class DocsTestCase(unittest.TestCase):
         self.assertIn("when applicable, a fresh review round and Stage E `release-gate` afterward", contract)
         self.assertIn("snapshot or diff its pre-unit state", builder)
         self.assertIn("pre-existing untracked git files, or non-git files", builder)
+
+    def test_contract_core_and_bootstrap_skill_align_with_companions(self) -> None:
+        contract = " ".join(AGENTS.read_text(encoding="utf-8").split())
+        skill = " ".join(SKILL.read_text(encoding="utf-8").split())
+
+        for marker in (
+            "where `RTK.md` is `commands.md`",
+            "sibling workflow skills load on demand",
+            "project `RULES.md` when present",
+            "`UNIT`, `INPUT`, `OUTPUT`, `CHECK`, `FAILURE`, `WRITES`",
+            "Verify `HEAD`/ref, `WRITES:` boundaries",
+            "3-remediation cap, two rounds without new evidence, >80% context, or budget cap",
+            "Idiomatic language naming",
+            "commented source files only (never `.md`, `.json`, or plain text)",
+            "single-line `/++`",
+            "C/C++/F# `///`",
+            "CRITICAL/HIGH (any age) and INTRODUCED MEDIUM block commit",
+            "default `rtk read` copies verbatim",
+            "inline five-element + STOP-trigger audit",
+            "report `Read-only controls:`, and coordinator confirms unchanged worktree",
+            "exact artifact/spec paths outside git",
+            "2 consecutive rounds faulting one mechanism",
+            "only if it removes machinery",
+            "`semble` *(optional)*",
+            "`superpowers` *(optional)*",
+        ):
+            with self.subTest(contract_marker=marker):
+                self.assertIn(marker, contract)
+        for retired in ("`camelCase` vars/fns", "CRITICAL or HIGH blocks commit", "`rtk read` equals `cat`"):
+            with self.subTest(retired=retired):
+                self.assertNotIn(retired, contract)
+        for marker in (
+            "3-remediation cap, 2 rounds without new evidence, >80% context, or budget cap",
+            "CRITICAL/HIGH any age and INTRODUCED MEDIUM block commit",
+            "inline five-element + STOP-trigger audit",
+            "report `Read-only controls:` and have the coordinator confirm an unchanged worktree",
+        ):
+            with self.subTest(skill_marker=marker):
+                self.assertIn(marker, skill)
 
     def test_project_rulebook_is_documented_but_not_installed(self) -> None:
         contract = AGENTS.read_text(encoding="utf-8")

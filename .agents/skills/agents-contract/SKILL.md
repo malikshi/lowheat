@@ -46,7 +46,7 @@ directly to the needed `references/*.md` file or sibling skill
 4. **Implement & verify:** edit inside `WRITES:` (TDD for code), run check, keep/revert own edits (3-try cap).
 5. **Merge & review:** verify `WRITES:` + merged checks; self-review; gated work gets fresh independent review (`references/review.md`).
 6. **Prove & gate by undo cost:** cheap → keep; reversible/wide → evidence + rollback; irreversible → stop for approval (`ship-check-contract` on releases). Passing checks never authorize commit/push.
-7. **Report & retro:** stop on green check, 2 rounds without new evidence, or budget cap; report outcomes and run `session-continuity-contract`. Fix root causes; never work around.
+7. **Report & retro:** stop on green check, 3-remediation cap, 2 rounds without new evidence, >80% context, or budget cap; land tracked-file retro edits before final review (or re-run checks/review/Stage E when applicable) and run `session-continuity-contract`. Fix root causes; never work around.
 
 ## 3. Core gates
 
@@ -61,12 +61,12 @@ directly to the needed `references/*.md` file or sibling skill
 - **DoD:** Idiomatic names; functions <50 lines, files ≤800 lines, nesting <4; boundary validation/errors; immutable shared state; no secrets/debug/dead code; deterministic TDD tests (80% floor).
 - **CodeDNA (`references/codedna.md`):** Commented source only (never `.md`/`.json`/`.txt`). Keep L1 header, L2 `Rules:` on non-trivial public fns, inline `# Rules:`/`# message:` on non-obvious invariants; drop non-CodeDNA comments on edited blocks; run `scripts/codedna_check.py`.
 - **Comment audit** (earlier label wins): Tautology (delete), Excuse (delete + `docs/comment-debt.md`), Stale (delete), Decision Record (delete + `docs/adr/` in same change).
-- **Security & STOP triggers:** Parameterized SQL, sanitized HTML, authn/authz, CSRF, rate limits, non-leaking errors. Independent security-scoped review required on auth, untrusted input, DB queries, path-dynamic/privileged file ops, external APIs, crypto, or payments (CRITICAL/HIGH blocks commit).
+- **Security & STOP triggers:** Parameterized SQL, sanitized HTML, authn/authz, CSRF, rate limits, non-leaking errors. Independent security-scoped review required on auth, untrusted input, DB queries, path-dynamic/privileged file ops, external APIs, crypto, or payments (CRITICAL/HIGH any age and INTRODUCED MEDIUM block commit).
 
 ## 5. Review & Model panel (`references/review.md`)
 
 - **Self-review:** Check boundary agreements; fix CRITICAL/HIGH first. Promote only five-element refuted findings (Expectation, Trigger, Defect, Impact, counterargument checked). Zero findings ≠ "bug-free".
-- **Independent review (`review.md`):** Mandatory on shared branches, merges, STOP triggers, and releases. Dispatch installed `reviewer` (+ `review-finder` per flow) → fresh runtime read-only subagent with `references/review.md` → `RULES.md` recorded fallback → fresh builder-family subagent → inline audit (`Review: unavailable (...)`). Never share builder context; compute git `BASE` deterministically; re-run after fixes until no INTRODUCED finding above Low and no CRITICAL/HIGH of any age. The author/coordinator triages findings and records verdict, scope, rounds, outcomes, and open risk.
+- **Independent review (`review.md`):** Mandatory on shared branches, merges, STOP triggers, and releases. Dispatch installed `reviewer` (+ `review-finder` per flow) → fresh runtime read-only subagent with `references/review.md` → `RULES.md` recorded fallback → fresh builder-family subagent → inline five-element + STOP-trigger audit (`Review: unavailable (...)`). Never share builder context; report `Read-only controls:` and have the coordinator confirm an unchanged worktree; compute git `BASE` deterministically; re-run after fixes until no INTRODUCED finding above Low and no CRITICAL/HIGH of any age. The author/coordinator triages findings and records verdict, scope, rounds, outcomes, and open risk.
 - **Model panel:** On large, security-scoped, or release subjects, dispatch the `reviewer`, `review-finder`, or `auditor` body plus byte-identical brief across three isolated models in one turn (never pin `model`). One panel = one round; judge lone findings by five elements, never votes.
 
 ## 6. Commits & Compliance record

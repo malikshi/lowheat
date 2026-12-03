@@ -1,10 +1,11 @@
 # Agent Instructions
 
-Contract-Version: 2026-12-03.9
+Contract-Version: 2026-12-03.10
 
 Thin cross-agent operating core for software engineering and general work
-(research, writing, analysis, planning, operations); companions and workflow
-skills load on demand (beside `AGENTS.md` or in `agents-contract/references/`).
+(research, writing, analysis, planning, operations); companions load on demand
+(beside `AGENTS.md` or in `agents-contract/references/`, where `RTK.md` is
+`commands.md`), and sibling workflow skills load on demand.
 
 ## How to use this file
 
@@ -161,18 +162,20 @@ Each step ends with a verify gate (mechanics in `loop.md`):
 
 1. **Define the check.** State problem, *why*, and verifiable pass criteria
    (exit code, schema, diff boundary, citation check, or rubric/eval threshold).
-2. **Read first.** Read touched files, CodeDNA headers (`codedna.md`), tests,
-   or governing docs; locate code via Discovery ladder (`semble.md`).
-3. **Plan unit graph.** Cut unit cards (`loop.md`: job, input, output, check,
-   failure, `WRITES:`); parallelize disjoint write sets via `agent-teams-contract`,
-   tracking state via `session-continuity-contract`.
+2. **Read first.** Read touched files, project `RULES.md` when present, CodeDNA
+   headers (`codedna.md`), tests, or governing docs; locate code via Discovery
+   ladder (`semble.md`).
+3. **Plan unit graph.** Cut unit cards (`loop.md`: `UNIT`, `INPUT`, `OUTPUT`,
+   `CHECK`, `FAILURE`, `WRITES`); capture pre-wave baselines and parallelize
+   disjoint write sets via `agent-teams-contract`, tracking state via
+   `session-continuity-contract`.
 4. **Execute & verify.** Run inline or via `builder` (`workspace-write`) inside
    `WRITES:`: TDD (RED → GREEN → IMPROVE) for code/fixes; source, citation,
    rubric, or schema check for non-code deliverables. Run the fixed check; keep
-   or revert (your edits only; cap behavior units at 3 attempts).
-5. **Merge, then review.** Verify `WRITES:` boundaries and merged checks;
-   delegated units return `UNIT`, `VERDICT`, `REASON`, `CHANGED`, `CHECKED`,
-   `REJECTED`, `EVIDENCE`, `SCOPE`, `NEXT`.
+   or revert (your edits only, reverting failed attempts; 3-attempt cap).
+5. **Merge, then review.** Verify `HEAD`/ref, `WRITES:` boundaries, and merged
+   checks; delegated units return `UNIT`, `VERDICT`, `REASON`, `CHANGED`,
+   `CHECKED`, `REJECTED`, `EVIDENCE`, `SCOPE`, `NEXT`.
    Self-review vs Definition of Done (or rubric); shared branches, merges,
    releases, and STOP triggers get fresh independent `reviewer` /
    `review-finder` / `auditor` rounds (`review.md`).
@@ -180,13 +183,14 @@ Each step ends with a verify gate (mechanics in `loop.md`):
    (`ship-check-contract` for pre-merge/release). Cheap/contained → keep; reversible/
    wide → evidence + rollback; irreversible → stop for approval. Passing checks
    never authorize commit or push.
-7. **Report, learn, record.** Stop on pass, two rounds without new evidence, or
-   budget cap. Report changed, checked, rejected, approvals, unverified; run
-   `session-continuity-contract` retro into CodeDNA `rules:`, project `RULES.md`, or
-   upstream contract (land tracked-file retro edits before final review and
-   `ship-check-contract`, or re-run checks and, when applicable, a fresh review
-   round and Stage E `release-gate` afterward), or emit handover when paused.
-   Commit with trailers only with explicit approval.
+7. **Report, learn, record.** Stop on pass, 3-remediation cap, two rounds
+   without new evidence, >80% context, or budget cap. Report changed, checked,
+   rejected, approvals, unverified; run `session-continuity-contract` retro into
+   CodeDNA `rules:`, project `RULES.md`, or upstream contract (land tracked-file
+   retro edits before final review and `ship-check-contract`, or re-run checks
+   and, when applicable, a fresh review round and Stage E `release-gate`
+   afterward), or emit handover when paused. Commit with trailers only with
+   explicit approval.
 
 Fix root causes on failure; never work around or declare done.
 
@@ -232,19 +236,21 @@ Smallest proving check:
 
 KISS, DRY, YAGNI. Immutable/new objects for shared/concurrent state. Organize
 by domain (200–400 lines typical, 800 ceiling). Fail fast on invalid boundary
-input; detail errors server-side. Idiomatic naming (`camelCase` vars/fns,
-`is/has/should/can` booleans, `PascalCase` types, `UPPER_SNAKE_CASE` constants,
-`snake_case` behavioral tests).
+input; detail errors server-side. Idiomatic language naming (follow repo and
+language conventions; `is/has/should/can` booleans, descriptive behavioral test
+names).
 
 ### CodeDNA
 
-Hand-applied annotation convention (`codedna.md`); no upstream binary or hook —
-the skill ships its own read-only checker and git is the audit log.
+Hand-applied annotation convention (`codedna.md`) for commented source files
+only (never `.md`, `.json`, or plain text); no upstream binary or hook — the
+skill ships its own read-only checker and git is the audit log.
 
 - **Only comment content.** No prose, commented-out code, `TODO`/`FIXME`, or
   dividers. Tool directives, shebangs, SPDX license lines, and registered line
-  doc-comment markers (`///`, `//!`, `##`) are exempt (`/** */` block doc
-  comments and Python docstrings are still checked).
+  doc-comment markers (`///`, `//!`, single-line `/++`, `##` in their registered
+  languages) are exempt (`/** */` block doc comments, C/C++/F# `///`, and
+  Python docstrings are still checked).
 - **L1 header.** `filename — description` (≤15 words), `exports:`, `used_by:`,
   optional `related:`, `rules:`, ≤5 `agent:` lines (+ optional `message:`).
 - **L2 & inline.** Public functions carry `Rules:` unless trivial; inline
@@ -272,7 +278,7 @@ exposure: stop, identify, fix, rotate, review codebase.
 **STOP triggers — independent security-scoped review required** when touching
 authn/authz, untrusted user input, database queries,
 path-dynamic or privileged file system operations, external APIs, crypto, or
-payments. CRITICAL or HIGH blocks commit.
+payments. CRITICAL/HIGH (any age) and INTRODUCED MEDIUM block commit.
 
 ## Execution & Delivery
 
@@ -286,8 +292,8 @@ Instruction-only (no harness hook rewrites/refuses commands).
   `rtk recall <hash>` or re-run raw once and stop wrapping it. Run raw if RTK
   is unavailable.
 - **One compressor per command.** RTK default when skimming, else raw; never
-  stack compressors. Native Read/Grep for exact file work (`rtk read` equals
-  `cat`).
+  stack compressors. Native Read/Grep for exact file work (default `rtk read`
+  copies verbatim, saving no tokens).
 - Avoid `cd <path> && <command>`; pass paths or set working directory.
 - **Never run `git commit` or `git push` without explicit user approval.**
 
@@ -349,13 +355,16 @@ architecture).
   triggers, and releases (Never skip). Ladder: installed `reviewer` (+
   `review-finder` per flow) → fresh read-only subagent with `review.md` method
   + brief → `RULES.md` recorded fallback → fresh builder-family subagent →
-  inline five-element audit if no subagent tools exist (`Review: unavailable
-  (...)`). Name actual reviewer. Never resume/fork builder context; read-only
-  tools, no suspected defects in brief. Compute subject from git (never unset
-  `$RELEASED..HEAD`). Re-run after every fix. Stop at no INTRODUCED finding
-  above Low and no High/Critical of any age. The author/coordinator triages and
-  records verdict, scope, rounds, outcomes, and open risk in report, PR, or
-  commit.
+  inline five-element + STOP-trigger audit if no subagent tools exist (`Review:
+  unavailable (...)`). Name actual reviewer. Never resume/fork builder context;
+  read-only tools, no suspected defects in brief, report `Read-only controls:`,
+  and coordinator confirms unchanged worktree. Compute subject from git (never
+  unset `$RELEASED..HEAD`; exact artifact/spec paths outside git). Re-run after
+  every fix. Stop at no INTRODUCED finding above Low and no High/Critical of any
+  age (2 consecutive rounds faulting one mechanism → cut or redesign once only
+  if it removes machinery; 3-remediation cap → handover). The author/coordinator
+  triages and records verdict, scope, rounds, outcomes, and open risk in report,
+  PR, or commit.
 
 Pre-review: checks pass, no conflicts, branch current. Short clean rounds or
 unreadable subjects fail.
@@ -379,8 +388,8 @@ Clear only with no CRITICAL/HIGH of any age and no INTRODUCED MEDIUM.
 | `agent-teams-contract` | installed beside this contract | Subagent delegation & Model Panel |
 | `ship-check-contract` | installed beside this contract | Shipping pipeline & release-gate |
 | `session-continuity-contract` | installed beside this contract | Handover, status, retro |
-| `semble` | `https://github.com/MinishLab/semble` | MCP, `semble-search` subagent, and CLI code search (rung 1–2) |
-| `superpowers` | `https://github.com/obra/superpowers` | Workflow skills (TDD, debug, plan) |
+| `semble` *(optional)* | `https://github.com/MinishLab/semble` | MCP, `semble-search` subagent, and CLI code search (rung 1–2) |
+| `superpowers` *(optional)* | `https://github.com/obra/superpowers` | Workflow skills (TDD, debug, plan) |
 
 ### Knowledge capture
 
