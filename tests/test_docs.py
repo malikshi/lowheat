@@ -2,12 +2,12 @@
 
 exports: class DocsTestCase
 used_by: none
-rules:   Assert structure and source-to-mirror equality without writing files. The contract must stay thin and under the 24,000-byte per-file rule cap, reference companions by name rather than importing them; every reference path each skill names must exist inside that skill's own directory, all 20 skill reference mirrors and Claude plugin agents must match their contract sources, the skill and contract must agree on precedence, gates, trailers, and the compliance record, the README companion prose must name every registered companion, plugin manifests and skill metadata must keep version parity with pyproject.toml, the review companion must pin the upstream taxonomy and reviewer-fallback gates, and its model-panel naming must dispatch catalog-printed ids without hardcoded personal aliases.
-agent:   gemini-4-neon | google | 2026-11-26 | d7bcc136-70e7-4923-8114-ec7f030fb78d | replaced delete-comment and comment_budget checks with word-only codedna audit and full 24 KB cap assertions
+rules:   Assert structure and source-to-mirror equality without writing files. The contract must stay thin and under the 24,000-byte per-file rule cap, reference companions by name rather than importing them; every reference path each skill names must exist inside that skill's own directory, all 20 skill reference mirrors and Claude plugin agents must match their contract sources, the skill and contract must agree on precedence, gates, trailers, and the compliance record, the README companion prose must name every registered companion, plugin manifests and skill metadata must keep version parity with pyproject.toml, the caveman companion must stay text-only without upstream skill, binary, layer, or slash-command references, the review companion must pin the upstream taxonomy and reviewer-fallback gates, and its model-panel naming must dispatch catalog-printed ids without hardcoded personal aliases.
 agent:   fx | unknown | 2026-11-26 | unknown | allowed catalog-printed bare aliases in the panel, kept the no-hard-coded-provider rule
 agent:   gemini-4-neon | google | 2026-11-27 | eec2bc8a-0dbb-4284-b7f1-f972f688df68 | covered 4 canonical subagents, read-only vs workspace-write access profiles, and 3 autonomous workflow skills
 agent:   gemini-4-carbon | google | 2026-11-27 | 9ec49824-9829-4aa5-b278-4928d5702b9c | pinned closed skill frontmatter, 4-layer orchestration routing, 3-agent model panel, and skill diet
 agent:   gemini-4-neon | google | 2026-12-03 | bcc23aea-cf9e-4fae-9fa3-93db28d164e6 | covered engineering+general contract, 20 standalone skill mirrors, skill metadata parity, and Claude/Codex plugin manifests
+agent:   gemini-4-neon | google | 2026-12-03 | e07d18d7-58fe-4186-873e-72e887bf7cb8 | pinned text-only caveman core without external skill, binary, layer, or slash triggers
 message: Kept above the 800-line soft ceiling as one cohesive contract/packaging guardrail suite until suite reorganization.
 """
 
@@ -806,6 +806,53 @@ class DocsTestCase(unittest.TestCase):
         ):
             with self.subTest(skill_marker=marker):
                 self.assertIn(marker, skill)
+
+    def test_caveman_companion_stays_text_only_without_skill_or_binary(self) -> None:
+        caveman_path = install.CONTRACT_DIR / "caveman.md"
+        caveman = caveman_path.read_text(encoding="utf-8")
+        contract = AGENTS.read_text(encoding="utf-8")
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+
+        self.assertLessEqual(len(caveman_path.read_bytes()), 8_000)
+        for marker in (
+            "no upstream `caveman`",
+            "CLI binary",
+            "read-compression layer",
+            "## The one rule: substance never drops",
+            "## Reply rules",
+            "## Modes",
+            "## Boundaries and auto-clarity",
+            "## Pre-send check",
+            "## Commit messages",
+            "## Review findings",
+            "`caveman mode`",
+            "`caveman ultra`",
+            "`stop caveman`",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, caveman)
+        retired = (
+            "@caveman-ai/cli",
+            "caveman shrink",
+            "caveman browse",
+            "caveman setup",
+            "caveman cloud",
+            "caveman telemetry",
+            "caveman-commit",
+            "caveman-review",
+            "JuliusBrussee/caveman -g",
+            "caveman@caveman",
+            "megacave",
+            "wenyan",
+            "optional layer",
+            "optional read-compression layer",
+        )
+        for name, text in (("caveman.md", caveman), ("AGENTS.md", contract), ("README.md", readme)):
+            with self.subTest(file=name, retired="/caveman slash trigger"):
+                self.assertNotRegex(text, r"(?<![A-Za-z0-9_.-])/caveman\b")
+            for phrase in retired:
+                with self.subTest(file=name, retired=phrase):
+                    self.assertNotIn(phrase, text)
 
     def test_skill_manifests_carry_agent_skills_metadata_and_version_parity(self) -> None:
         project_version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))[

@@ -262,7 +262,7 @@ so prefer the installer for the per-harness layout and cleanup.
 | `contract/codedna.md` | Full CodeDNA convention — module headers, function annotations, inline rules, checker behaviour, comment audit |
 | `contract/RTK.md` | RTK command reference — decision rule, fidelity zones, and the full CLI catalogue |
 | `contract/semble.md` | Semble code-search reference — discovery ladder, CLI verbs, MCP fallback, caveats |
-| `contract/caveman.md` | Caveman opt-in terse reply-mode reference — voice rules, modes, commit and review formats, optional layer |
+| `contract/caveman.md` | Caveman opt-in terse reply-mode reference — text-only voice rules, modes, clarity guards, commit and review formats (no external skill or binary) |
 | `contract/ponytail.md` | Ponytail posture reference — ladder, never-cut list, shortcut and disclosure conventions |
 | `contract/loop.md` | Unit-loop companion — machine check, unit cards, bounded retries, deterministic merge, failure returns, undo gates |
 | `contract/review.md` | Review companion — agreement engine, five-element refutation, finding report, fresh independent rounds, triage, stopping rule |
@@ -405,20 +405,19 @@ manually. The deny-budget cache, if present, is `~/.cache/lowheat-hooks`.
 `AGENTS.md` defaults to **concise plain prose** (answer first, short direct
 sentences, verbatim code/paths/numbers/negations) and already carries
 `ponytail.md`'s scope ladder and `caveman.md`'s **opt-in** terse reply mode
-triggers (`/caveman`, `/caveman ultra`, `/caveman wenyan`; turn off with
-`stop caveman`, `normal mode`, or `/caveman off`). Because both are text-level
-adaptations, every agent session has them available with no extra install.
-Installing the upstream tools adds native slash commands and, for caveman, the
-optional layer that compresses what the agent reads — caveman's CLI is optional
-and its rules are text; ponytail ships as a skill and plugin, not a CLI.
+triggers (`caveman mode`, `be brief`, `less tokens`, `caveman ultra`; turn off
+with `stop caveman` or `normal mode`). Both are text-level adaptations available
+in every session with no extra install: `caveman.md` uses the text voice rules
+only (no upstream `caveman` skill, plugin, CLI binary, or read-compression layer
+— shell output compression stays on RTK), while ponytail ships upstream as an
+optional skill and plugin, not a CLI.
 
 Install (optional):
 
-- Caveman replies only: `npx skills add JuliusBrussee/caveman -g`; full CLI +
-  layer: `npm install -g @caveman-ai/cli && caveman setup --install`.
+- Caveman: none — text rules only in `contract/caveman.md`.
 - Ponytail in Claude Code: `/plugin marketplace add DietrichGebert/ponytail`,
   then `/plugin install ponytail@ponytail`.
-- Full install paths, modes, and caveats live in each companion file.
+- Full modes, rules, and caveats live in each companion file.
 
 ## Code discovery: semble
 
@@ -477,7 +476,7 @@ python3 bench/discovery_tokens.py /path/to/repo --query "renew user" --query "vp
 | Source | Contribution |
 |---|---|
 | [`rtk-ai/rtk`](https://github.com/rtk-ai/rtk) | RTK CLI and command catalogue — the token-optimized proxy wrapped by Command Style |
-| [`JuliusBrussee/caveman`](https://github.com/JuliusBrussee/caveman) | Opt-in terse reply mode — caveman replies, commit and review formats, optional read-compression layer (concise plain prose stays the default) |
+| [`JuliusBrussee/caveman`](https://github.com/JuliusBrussee/caveman) | Opt-in terse reply mode — text-only voice rules, clarity guards, commit and review formats; no upstream skill or binary (concise plain prose stays the default) |
 | [`DietrichGebert/ponytail`](https://github.com/DietrichGebert/ponytail) | Ponytail laziness ladder — smallest complete change, root-cause fixes, disclosure line |
 | [`jbarbier/CLAUDE.md`](https://github.com/jbarbier/CLAUDE.md) | Operating-contract influence — complete real fixes, search before building, verify before completion |
 | [`multica-ai/andrej-karpathy-skills`](https://github.com/multica-ai/andrej-karpathy-skills) | Karpathy behavioral guidelines — think before acting, simplicity first, surgical changes |

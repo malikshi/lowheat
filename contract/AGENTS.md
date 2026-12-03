@@ -1,6 +1,6 @@
 # Agent Instructions
 
-Contract-Version: 2026-12-03.2
+Contract-Version: 2026-12-03.3
 
 Thin cross-agent operating core for software engineering and general work
 (research, writing, analysis, planning, operations); companions and workflow
@@ -32,7 +32,7 @@ Rules-dir harnesses preload companions; use the table to route attention.
 | `codedna.md` | editing source | headers, function rules, checker, comment audit |
 | `RTK.md` | shell commands | intent rule, fidelity zones, CLI catalogue |
 | `semble.md` | locating code | discovery ladder, CLI verbs, MCP fallback, caveats |
-| `caveman.md` | opt-in terse mode | voice rules, modes, commit/review shapes, layer |
+| `caveman.md` | opt-in terse mode | voice rules, modes, clarity guards, commit/review shapes |
 | `ponytail.md` | scoping / skips | ladder, never-cut floor, levels, disclosure line |
 | `loop.md` | multi-unit / risky | check-first, unit cards, retries, merge, undo gates |
 | `review.md` | reviewing / shipping | agreement engine, refutation, rounds, panel, triage |
@@ -280,8 +280,9 @@ Instruction-only (no harness hook rewrites/refuses commands).
   or secrets (state reason in Compliance record). On hidden output, use
   `rtk recall <hash>` or re-run raw once and stop wrapping it. Run raw if RTK
   is unavailable.
-- **One compressor per command.** RTK default, else `caveman shrink`, else raw.
-  Native Read/Grep for exact file work (`rtk read` equals `cat`).
+- **One compressor per command.** RTK default when skimming, else raw; never
+  stack compressors. Native Read/Grep for exact file work (`rtk read` equals
+  `cat`).
 - Avoid `cd <path> && <command>`; pass paths or set working directory.
 - **Never run `git commit` or `git push` without explicit user approval.**
 
@@ -300,8 +301,9 @@ Default **concise plain prose**: answer first, no greeting, filler, or recap;
 short direct sentences; negations, numbers, code, paths, and errors verbatim.
 Full precision for security warnings, irreversible actions, order-sensitive
 steps, questions/options, and anything persisted outside chat. Opt-in terse
-mode (`caveman.md`): `/caveman`, `/caveman ultra`, or `/caveman wenyan`; off
-with `stop caveman`, `normal mode`, or `/caveman off`.
+mode (`caveman.md`, text-only — no `caveman` skill or binary): `caveman mode`,
+`be brief`, `less tokens`, or `caveman ultra`; off with `stop caveman` or
+`normal mode`.
 
 ### Git Workflow
 
