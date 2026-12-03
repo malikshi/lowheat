@@ -4,11 +4,9 @@ Normative summary: `AGENTS.md` → Communication Style. This file is the full
 convention.
 
 Concise plain prose is this contract's default communication style.
-Caveman is an **explicit opt-in** text-only terse reply convention adapted from
+Caveman is an **explicit opt-in** terse reply convention adapted from
 [`JuliusBrussee/caveman`](https://github.com/JuliusBrussee/caveman)
-(Apache-2.0). This contract uses the reply rules only — no upstream `caveman`
-skill, plugin, CLI binary, read-compression layer, or cloud routing. Shell
-output compression stays on RTK (`RTK.md`).
+(Apache-2.0).
 
 Opt in with `caveman mode`, `be brief`, `less tokens`, or `caveman ultra`.
 Once opted in, the mode persists for the session until `stop caveman` or

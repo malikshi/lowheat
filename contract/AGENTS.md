@@ -1,6 +1,6 @@
 # Agent Instructions
 
-Contract-Version: 2026-12-03.3
+Contract-Version: 2026-12-03.4
 
 Thin cross-agent operating core for software engineering and general work
 (research, writing, analysis, planning, operations); companions and workflow
@@ -125,7 +125,8 @@ Completeness is the floor; minimalism is the ceiling.
 - **Simplicity & ladder.** No speculative abstractions, unrequested options, or
   padding. Read touched files, callers, tests, fixtures, config, exports (or
   governing docs) first; climb: YAGNI → existing work → stdlib → platform →
-  installed dep → one line → minimal new work (`ponytail.md`). Never cut
+  installed dep → one line → minimal new work (`ponytail.md`; levels:
+  `ponytail lite`, `ponytail full` default, `ponytail ultra`). Never cut
   trust-boundary validation, data-loss guards, security, accessibility, factual
   accuracy, or explicit requests.
 - **Surgical changes.** Touch only what the task needs; preserve unrelated
@@ -301,9 +302,8 @@ Default **concise plain prose**: answer first, no greeting, filler, or recap;
 short direct sentences; negations, numbers, code, paths, and errors verbatim.
 Full precision for security warnings, irreversible actions, order-sensitive
 steps, questions/options, and anything persisted outside chat. Opt-in terse
-mode (`caveman.md`, text-only — no `caveman` skill or binary): `caveman mode`,
-`be brief`, `less tokens`, or `caveman ultra`; off with `stop caveman` or
-`normal mode`.
+mode (`caveman.md`): `caveman mode`, `be brief`, `less tokens`, or
+`caveman ultra`; off with `stop caveman` or `normal mode`.
 
 ### Git Workflow
 
