@@ -53,7 +53,7 @@ directly to the needed `references/*.md` file or sibling skill
 - **Precedence:** Harness system/safety → user request → then the project's `RULES.md` (narrows contract, never relaxes the approval gates) → `AGENTS.md` / `references/contract.md` → mirrors.
 - **Autonomy & scope (`references/ponytail.md`):** Execute end-to-end without pausing unless asked; pick the smallest reversible convention-matching option, verify, and disclose skipped scope/risk. Stop under Confusion protocol only when evidence cannot resolve ambiguity AND a wrong choice risks data loss, security, production impact, or external contracts.
 - **Voice:** Concise plain prose by default (answer first; verbatim paths, numbers, negations). Load `references/caveman.md` only when opted in.
-- **RTK gate & discovery (`references/commands.md`, `references/semble.md`):** Semble MCP → Semble CLI → `rtk grep` → native Grep/Glob; read natively. Try `rtk <cmd>` first when skimming; run raw only with a stated fidelity reason. Never chain `cd <path> && <command>`.
+- **RTK gate & discovery (`references/commands.md`, `references/semble.md`):** Semble MCP → Semble subagent/CLI → `rtk grep` → native Grep/Glob; read natively. Try `rtk <cmd>` first when skimming; run raw only with a stated fidelity reason. Never chain `cd <path> && <command>`.
 - **Hard gates:** Never commit, push, expose secrets, bypass hooks, or run destructive/irreversible/production actions without explicit approval and rollback. Wait for spawned subagents before ending a turn.
 
 ## 4. Engineering, CodeDNA & security (code tasks)

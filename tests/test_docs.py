@@ -2,12 +2,12 @@
 
 exports: class DocsTestCase
 used_by: none
-rules:   Assert structure and source-to-mirror equality without writing files. The contract must stay thin and under the 24,000-byte per-file rule cap, reference companions by name rather than importing them; every reference path each skill names must exist inside that skill's own directory, all 20 skill reference mirrors and Claude plugin agents must match their contract sources, the skill and contract must agree on precedence, gates, trailers, and the compliance record, the README companion prose must name every registered companion, plugin manifests and skill metadata must keep version parity with pyproject.toml, the caveman and ponytail companions must stay text-only without upstream skill, plugin, binary, layer, or slash-command references, the review companion must pin the upstream taxonomy and reviewer-fallback gates, and its model-panel naming must dispatch catalog-printed ids without hardcoded personal aliases.
+rules:   Assert structure and source-to-mirror equality without writing files. The contract must stay thin and under the 24,000-byte per-file rule cap, reference companions by name rather than importing them; every reference path each skill names must exist inside that skill's own directory, all 20 skill reference mirrors and Claude plugin agents must match their contract sources, the skill and contract must agree on precedence, gates, trailers, and the compliance record, the README companion prose must name every registered companion, plugin manifests and skill metadata must keep version parity with pyproject.toml, the caveman and ponytail companions must stay text-only without upstream skill, plugin, binary, layer, or slash-command references, the semble companion must track verified 0.8.0 MCP and subagent usage without bare clear commands, the review companion must pin the upstream taxonomy and reviewer-fallback gates, and its model-panel naming must dispatch catalog-printed ids without hardcoded personal aliases.
 agent:   fx | unknown | 2026-11-26 | unknown | allowed catalog-printed bare aliases in the panel, kept the no-hard-coded-provider rule
 agent:   gemini-4-neon | google | 2026-11-27 | eec2bc8a-0dbb-4284-b7f1-f972f688df68 | covered 4 canonical subagents, read-only vs workspace-write access profiles, and 3 autonomous workflow skills
 agent:   gemini-4-carbon | google | 2026-11-27 | 9ec49824-9829-4aa5-b278-4928d5702b9c | pinned closed skill frontmatter, 4-layer orchestration routing, 3-agent model panel, and skill diet
 agent:   gemini-4-neon | google | 2026-12-03 | bcc23aea-cf9e-4fae-9fa3-93db28d164e6 | covered engineering+general contract, 20 standalone skill mirrors, skill metadata parity, and Claude/Codex plugin manifests
-agent:   gemini-4-neon | google | 2026-12-03 | e07d18d7-58fe-4186-873e-72e887bf7cb8 | pinned text-only caveman and ponytail cores without external skill, plugin, binary, layer, or slash triggers
+agent:   gemini-4-neon | google | 2026-12-03 | e07d18d7-58fe-4186-873e-72e887bf7cb8 | pinned text-only caveman/ponytail cores and verified semble 0.8.0 MCP+subagent reference
 message: Kept above the 800-line soft ceiling as one cohesive contract/packaging guardrail suite until suite reorganization.
 """
 
@@ -651,9 +651,43 @@ class DocsTestCase(unittest.TestCase):
 
         self.assertIn("1.2.1", rtk)
         self.assertIn("rtk gain --text", rtk)
-        self.assertIn("0.7.3", semble)
+        self.assertIn("0.8.0", semble)
         self.assertNotIn("and the companion files it names", cont)
         self.assertIn("only the companion files the current task needs", cont)
+
+    def test_semble_companion_tracks_0_8_mcp_and_subagent(self) -> None:
+        semble = (install.CONTRACT_DIR / "semble.md").read_text(encoding="utf-8")
+        contract = AGENTS.read_text(encoding="utf-8")
+        skill = SKILL.read_text(encoding="utf-8")
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+
+        for marker in (
+            "0.8.0",
+            "semble-search",
+            "semble_search",
+            "--type mcp subagent",
+            "clear {all,index,savings,orphans}",
+            "semble clear index",
+            "semble clear orphans",
+            "Bare `semble clear` exits 2",
+            "max_snippet_lines=10",
+            "--http --port 8000",
+            "SEMBLE_MCP_IDLE_TIMEOUT",
+            "./service-a ../service-b",
+        ):
+            with self.subTest(semble_marker=marker):
+                self.assertIn(marker, semble)
+        for name, text in (("AGENTS.md", contract), ("README.md", readme)):
+            for marker in ("`semble-search`", "`semble_search`"):
+                with self.subTest(file=name, marker=marker):
+                    self.assertIn(marker, text)
+        self.assertIn("Semble MCP → Semble subagent/CLI", skill)
+        self.assertIn("0.8.0", readme)
+        self.assertIn("--type mcp subagent", readme)
+        self.assertNotIn("`semble clear`", readme)
+        for name, text in (("semble.md", semble), ("README.md", readme)):
+            with self.subTest(file=name):
+                self.assertNotIn("0.7.3", text)
 
     def test_autonomous_workflow_skills_ship_without_external_clis_or_repo_paths(self) -> None:
         expected = (

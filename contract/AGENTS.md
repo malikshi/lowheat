@@ -1,6 +1,6 @@
 # Agent Instructions
 
-Contract-Version: 2026-12-03.4
+Contract-Version: 2026-12-03.5
 
 Thin cross-agent operating core for software engineering and general work
 (research, writing, analysis, planning, operations); companions and workflow
@@ -31,7 +31,7 @@ Rules-dir harnesses preload companions; use the table to route attention.
 |---|---|---|
 | `codedna.md` | editing source | headers, function rules, checker, comment audit |
 | `RTK.md` | shell commands | intent rule, fidelity zones, CLI catalogue |
-| `semble.md` | locating code | discovery ladder, CLI verbs, MCP fallback, caveats |
+| `semble.md` | locating code | discovery ladder, MCP + subagent, CLI verbs, caveats |
 | `caveman.md` | opt-in terse mode | voice rules, modes, clarity guards, commit/review shapes |
 | `ponytail.md` | scoping / skips | ladder, never-cut floor, levels, disclosure line |
 | `loop.md` | multi-unit / risky | check-first, unit cards, retries, merge, undo gates |
@@ -290,9 +290,10 @@ Instruction-only (no harness hook rewrites/refuses commands).
 #### Discovery ladder
 
 Take first available rung, then read natively (`semble.md`, `RTK.md`):
-1. **Semble MCP** — harness-qualified `search` / `find_related`
-   (`mcp__semble__search` Claude/Command Code; `semble__search` Grok).
-2. **Semble CLI** — `semble search "<query>" . --max-snippet-lines 10`.
+1. **Semble MCP** — `search` / `find_related` (warm index; harness-qualified
+   name, e.g. `mcp__semble__search`, `semble__search`, or `semble` MCP tool).
+2. **Semble subagent / CLI** — `semble-search` (`semble_search` in Codex) to
+   offload broad exploration, or `semble search "<query>" . --max-snippet-lines 10`.
 3. **`rtk grep`** — lossy survey ("roughly where", not exhaustive).
 4. **Native Grep/Glob** — exact `line:content`, every occurrence.
 
@@ -374,7 +375,7 @@ Approve only with no CRITICAL/HIGH (security review also blocks HIGH).
 | `agent-teams-contract` | installed beside this contract | Subagent delegation & Model Panel |
 | `ship-check-contract` | installed beside this contract | Shipping pipeline & release-gate |
 | `session-continuity-contract` | installed beside this contract | Handover, status, retro |
-| `semble` | `https://github.com/MinishLab/semble` | MCP/CLI code search (rung 1) |
+| `semble` | `https://github.com/MinishLab/semble` | MCP, `semble-search` subagent, and CLI code search (rung 1–2) |
 | `superpowers` | `https://github.com/obra/superpowers` | Workflow skills (TDD, debug, plan) |
 
 ### Knowledge capture

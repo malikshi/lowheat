@@ -1,112 +1,152 @@
 # Semble — instant local code search for agents
 
-Semble is an MCP code-search server (with a CLI fallback) that locates code by
-intent and returns ranked chunks with file and line. Upstream:
-[`MinishLab/semble`](https://github.com/MinishLab/semble). It is the **top rung
-of the discovery ladder** in `AGENTS.md` → Command Style → Discovery ladder;
-this file holds the full reference. Verified against **semble 0.7.3**
-— run `semble -V` for your build, and treat anything missing from `semble
---help` as unsupported.
+Normative summary: `AGENTS.md` → Command Style → Discovery ladder. This file
+holds the full reference.
+
+Semble is an MCP code-search server (with a dedicated `semble-search` subagent
+and CLI fallback) that locates code by intent and returns ranked chunks with
+file path and line numbers. Upstream:
+[`MinishLab/semble`](https://github.com/MinishLab/semble). Verified against
+**semble 0.8.0** — run `semble -V` for your build, and treat anything missing
+from `semble --help` as unsupported.
 
 ## The one rule: discovery first, reading native
 
-Semble answers *where* something lives, in a fraction of the tokens grep+read
-costs. It does not answer *what a line says* — it returns ranked chunks, not
-every occurrence, and its snippets are truncated to a line budget.
+Semble answers *where* something lives in a fraction of the tokens grep+read
+costs. It returns top-k ranked chunks, not every literal match, and snippets
+are truncated to a line budget.
 
-- Use semble to **find** the file and line. Then read that file with the native
-  Read tool.
-- Keep native Grep for exact `line:content` and for *every* occurrence of a
-  literal string — semble returns top-k chunks, not an exhaustive match set.
-- Semble is never a substitute for reading the code before you change it.
+- Write queries using function/class names or behavior descriptions, not error
+  messages.
+- Call `search` once, then navigate directly to the returned `file_path` and
+  line with native Read — do not grep for the same content again.
+- Keep native Grep for exact `line:content` and *every* occurrence of a
+  literal string (e.g. all callers before a rename).
+- Semble is never a substitute for reading the code before editing.
 
 ## The ladder
 
-Locating code is not reading it. Take the first rung that answers the question:
+Locating code is not reading it. Take the first rung that fits the query:
 
-1. **Semble MCP** — `search` / `find_related`, when the MCP server is
-   connected. Fastest to call, no shell round-trip. The qualified name is
-   harness-specific: `mcp__semble__search` on Claude Code and Command Code,
-   `semble__search` on Grok, whose catalog carries no `mcp__` prefix. Calling
-   the wrong one fails with `Tool not found`. On Grok the tool is also callable
-   directly under that name; `search_tool` → `use_tool` is the meta-tool path to
-   the same catalog key, and a server whose handshake is still running is absent
-   from the first prompt, so send a second one before concluding the tool does
-   not exist.
-2. **Semble CLI** — `semble search "<query>" . --max-snippet-lines 10` when
-   the MCP is not wired in but the binary is on PATH.
-3. **`rtk grep`** — a lossy survey: 0–90%+ smaller than native grep output
-   (near-zero when a query has few matches). Answers "roughly where", not
-   "give me every match".
-4. **Native Grep/Glob** — the correctness floor: exact `line:content`, every
+1. **Semble MCP** — direct `search` / `find_related` when the MCP server is
+   connected. Warm in-memory model and LRU index cache (up to 10 indexes);
+   fastest for targeted lookups. Tool naming is harness-specific:
+   `mcp__semble__search` (Claude Code, Command Code), `semble__search` (Grok,
+   no `mcp__` prefix; direct or via `search_tool` → `use_tool`; a still-starting
+   server can miss the first prompt, so retry once before treating it as
+   absent), or the lazy `semble` MCP server (`search` / `find_related` on
+   Antigravity CLI).
+2. **Semble subagent / CLI** — use the installed `semble-search` subagent
+   (`semble_search` in Codex; skill `semble-search` via a runtime subagent on
+   Antigravity) to offload broad, multi-hop, or multi-repo exploration so
+   intermediate chunks stay out of the main context, or run
+   `semble search "<query>" . --max-snippet-lines 10` directly when MCP is
+   unavailable.
+3. **`rtk grep`** — lossy survey for "which files mention X" cheaply, not
+   exhaustive matches.
+4. **Native Grep/Glob** — correctness floor: exact `line:content`, every
    occurrence, no caps. Always available, never lossy.
 
-A missing rung drops to the next. Discovery is never blocked on an install; if
-neither semble nor RTK is present, native Grep/Glob is always correct.
+A missing rung drops to the next; discovery is never blocked on an install.
 
-## When to use which
+## MCP vs `semble-search` subagent
 
-| You want | Use |
-|---|---|
-| "Where is X implemented?" | semble `search` |
-| "What code resembles this location?" | semble `find_related` |
-| Every occurrence of a literal string | native Grep |
-| Exact `line:content` to feed an edit | native Read/Grep |
-| Rough count / which files mention X, cheaply | `rtk grep` |
-| Read a file (with or without a tool) | native Read — `rtk read` equals `cat` |
+Pair this contract with `semble install --agent <agent...> --type mcp subagent -y`
+(skip `--type instructions` and `--type skill` so `semble` does not inject
+duplicate blocks into `AGENTS.md` / `CLAUDE.md`).
+
+| Need | Use | Why |
+|---|---|---|
+| Single targeted lookup ("where is X implemented?") | Semble MCP `search` | Sub-second warm model; direct `file_path:line` with zero subagent overhead |
+| Related implementations, callers, or tests for a known hit | Semble MCP `find_related` | Pass `file_path` + 1-indexed `line` from a prior `search` result |
+| Broad / multi-hop / multi-repo exploration | `semble-search` subagent | Keeps multi-query search output out of main context; returns distilled locations |
+| Every occurrence of a literal string | Native Grep | Semble is top-k, not match-complete |
+| Exact `line:content` to read or edit | Native Read / Grep | Lossless (`rtk read` equals `cat`) |
+| Rough file survey without semble | `rtk grep` | Compact lossy survey |
+
+The upstream `semble-search` subagent executes `semble` over the CLI (shell +
+Read, falling back to `uvx --from "semble[mcp]==0.8.0" semble` if not on
+`PATH`), so prefer direct MCP for single lookups and reserve the subagent for
+exploratory multi-query work. `semble-search` is for discovery only — never
+for edits or replacing this contract's verification subagents (`reviewer`,
+`review-finder`, `auditor`).
+
+## MCP tools
+
+- **`search(query, repo, top_k=5, max_snippet_lines=10, content=None)`** —
+  `repo` accepts a local directory path, an explicit `https://`/`http://` git
+  URL (never guess URLs), or a list of paths/URLs to search related repos
+  together (multi-repo results prefix `file_path` with the repo name and return
+  a `repos` map).
+- **`find_related(file_path, line, repo, top_k=5, max_snippet_lines=10, content=None)`** —
+  pass `file_path` and 1-indexed `line` from a prior `search` result with the
+  same `content` scope.
+- **`max_snippet_lines`:** defaults to **`10`** on MCP (signature + first body
+  lines), `0` = path and line range only, `None` = full chunk.
+- **`content`:** single enum `"code"`, `"docs"`, `"config"`, or `"all"` (when
+  omitted, uses the server's configured `--content`, default `code`).
+- **Shared server:** bare `semble` starts the MCP server over stdio;
+  `semble --http --port 8000` serves streamable HTTP on localhost so multiple
+  agents can share one warm server (`SEMBLE_MCP_IDLE_TIMEOUT` sets idle index
+  eviction in seconds; `0` = never).
 
 ## CLI
 
 ```bash
 semble search "how is auth validated" . --max-snippet-lines 10
-semble find-related src/auth.py 42 .
+semble find-related src/auth.py 42 . --max-snippet-lines 10
 semble search "deployment guide" . --content docs
 semble search "database host port" . --content config
+semble search "invoice endpoint" ./service-a ../service-b
 ```
 
 | Verb | Does |
 |---|---|
-| `search <query> [path...]` | Search a codebase (or several paths / git URLs together) |
-| `find-related <file> <line> [path...]` | Code similar to a known location |
-| `file-types` | Extensions indexed per content type |
+| `search <query> [path...]` | Search one or more local paths / `https://` git URLs (default `.`) |
+| `find-related <file> <line> [path...]` | Code similar to a known 1-indexed location |
+| `file-types [--content TYPE...]` | List indexed extensions per content type (default `all`) |
 | `savings` | Token savings and usage stats |
-| `clear` | Clear the index cache |
-| `install` / `uninstall` | Configure semble across coding agents |
+| `clear {all,index,savings,orphans}` | Clear cached indexes (`index`), stats (`savings`), deleted-path indexes (`orphans`), or both (`all`) |
+| `install` / `uninstall` | Configure or remove semble integrations across coding agents |
 
-Useful `search` flags: `-k/--top-k N` (results, default 5);
-`--max-snippet-lines N` (10 = signature + body, 0 = no code);
-`--format json|text` (default json); `--content TYPE [TYPE ...]` (space-separated
-`code`, `docs`, `config`, `all`; default `code`).
+Shared query flags (`search` and `find-related`): `-k/--top-k N` (default `5`),
+`--max-snippet-lines N` (**defaults to full chunk on CLI**, unlike MCP's `10`;
+pass `10` for concise hits or `0` for paths only), `--format json|text`
+(default `json`), `--content TYPE [TYPE ...]` (space-separated `code`, `docs`,
+`config`, `all`; default `code`).
 
-> The CLI verb is `find-related` (hyphen); the MCP tool is `find_related`
-> (underscore). The CLI examples above were run and verified; the MCP tool
-> names depend on how the harness registers the server.
+> CLI verb is `find-related` (hyphen); MCP tool is `find_related` (underscore).
+> If `semble` is not on `PATH`, run `uvx --from "semble[mcp]==0.8.0" semble ...`.
 
 ## Install
 
 ```bash
-uv tool install "semble[mcp]"                    # or: pipx install "semble[mcp]"
-semble install --agent claude --type mcp -y      # wire the MCP server in
+uv tool install "semble[mcp]"                                # or: pipx install "semble[mcp]"
+semble install --agent claude codex --type mcp subagent -y   # MCP + subagent only
 ```
 
-`semble install` configures agents non-interactively with `--agent`; `--type`
-selects the integrations (`mcp`, `instructions`, `subagent`, `skill`, or `all`). The
-index builds on first run and is cached under `~/.cache/semble`; `semble clear`
-drops it.
-
-If semble is not installed, everything still works: drop to `rtk grep` or
-native Grep/Glob. Never block on the install.
+`--type` requires `--agent` and accepts `mcp`, `instructions`, `subagent`,
+`skill`, or `all` (omitting `--type` installs `mcp`, `instructions`, and
+`subagent`). With this contract, pass `--type mcp subagent` so `semble` does
+not write duplicate `<!-- SEMBLE_START -->` blocks into `AGENTS.md` /
+`CLAUDE.md`. Indexes build on first run and cache under `~/.cache/semble`
+(`$XDG_CACHE_HOME/semble` on Linux; `~/Library/Caches/semble` on macOS); clean
+up with `semble clear index` or `semble clear orphans`.
 
 ## Caveats
 
-- **~4s per CLI call, no warm-cache speedup.** Each invocation reloads the
-  model; the index cache avoids re-indexing, not re-loading. The MCP server
-  pays that cost once per session, which is why it is rung 1.
-- **Top-k, not exhaustive.** `search` returns ranked chunks — it is not a
-  match-complete search. Confirm with native Grep when "every hit" matters.
-- **Snippets are truncated** to the snippet-line budget; the surrounding file
-  is not in the result. Read the file for context.
-- **Raises when a content type matches no files** — `--content config` in a repo
-  with no config files exits with `ValueError: No supported files found under
-  <path>`, not empty results. Expected, not a bug; pick a content type the repo
-  actually has.
+- **CLI reloads the model every call.** The disk cache avoids re-indexing, not
+  model reload (~1.5–4s per CLI invocation). MCP pays model load once per
+  session, which is why direct MCP is rung 1 and the CLI-backed `semble-search`
+  subagent is reserved for multi-step exploration.
+- **MCP vs CLI snippet default.** MCP defaults `max_snippet_lines=10`; CLI
+  defaults to full chunks, so pass `--max-snippet-lines 10` on CLI calls.
+- **`clear` requires a target.** Bare `semble clear` exits 2 — pass `index`,
+  `orphans`, `savings`, or `all`.
+- **Top-k, not exhaustive.** Confirm with native Grep when every occurrence
+  matters; read the target file natively before editing.
+- **Errors on empty content match.** `--content config` (or MCP
+  `content="config"`) in a repo with no matching files fails with
+  `No supported files found under <path>` (CLI exits 1 with `ValueError`; MCP
+  returns an error string), not empty results. Pick a content type the repo
+  actually has (check `semble file-types`).

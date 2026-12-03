@@ -261,7 +261,7 @@ so prefer the installer for the per-harness layout and cleanup.
 | `contract/AGENTS.md` | Canonical thin contract for software engineering and general work — operating principles, Work Loop, engineering standards, execution & delivery, environment |
 | `contract/codedna.md` | Full CodeDNA convention — module headers, function annotations, inline rules, checker behaviour, comment audit |
 | `contract/RTK.md` | RTK command reference — decision rule, fidelity zones, and the full CLI catalogue |
-| `contract/semble.md` | Semble code-search reference — discovery ladder, CLI verbs, MCP fallback, caveats |
+| `contract/semble.md` | Semble code-search reference — discovery ladder, MCP + `semble-search` subagent, CLI verbs, caveats |
 | `contract/caveman.md` | Caveman opt-in terse reply-mode reference — voice rules, modes, clarity guards, commit and review formats |
 | `contract/ponytail.md` | Ponytail posture reference — ladder, never-cut floor, CodeDNA shortcuts, levels, and disclosure line |
 | `contract/loop.md` | Unit-loop companion — machine check, unit cards, bounded retries, deterministic merge, failure returns, undo gates |
@@ -414,36 +414,38 @@ extra install. Switch ponytail posture levels in plain text with `ponytail lite`
 ## Code discovery: semble
 
 [`semble`](https://github.com/MinishLab/semble) is an MCP code-search server
-that locates code by intent and returns ranked chunks with file and line. It
-is the top rung of the discovery ladder in `AGENTS.md` → Command Style →
-**Discovery ladder**: semble MCP → semble CLI → `rtk grep` → native Grep/Glob.
-Each absent rung drops to the next; discovery is never blocked on an install.
+(with a dedicated `semble-search` subagent and CLI fallback) that locates code
+by intent and returns ranked chunks with file and line. It is the top of the
+discovery ladder in `AGENTS.md` → Command Style → **Discovery ladder**:
+semble MCP → semble subagent/CLI → `rtk grep` → native Grep/Glob. Each absent
+rung drops to the next; discovery is never blocked on an install.
 
-Semble is a **discovery** aid, not a replacement for the native tools. Use it
-to find *where* something lives, then read that file directly; keep native
-Read/Grep/Glob for exact `line:content`, all occurrences of a literal string,
-and lossless reads.
+Semble is a **discovery** aid, not a replacement for the native tools. Use
+direct MCP `search` / `find_related` for fast targeted lookups, offload broad
+or multi-hop exploration to the `semble-search` subagent (`semble_search` in
+Codex), then read target files directly; keep native Read/Grep/Glob for exact
+`line:content`, all occurrences of a literal string, and lossless reads.
 
-The MCP tool is `mcp__semble__search` on Claude Code and Command Code,
-`semble__search` on Grok, whose catalog carries no `mcp__` prefix. Calling the
-wrong name fails with `Tool not found`, so use the server's name from
-`search_tool` / the tool list rather than assuming one prefix. On Grok both the
-direct `semble__search` tool and the `search_tool` → `use_tool` route reach the
-same key, and a server whose handshake is still running is missing from the
-first prompt — send a second prompt before concluding it is absent.
+The MCP tool name depends on the harness: `mcp__semble__search` on Claude Code
+and Command Code, `semble__search` on Grok (no `mcp__` prefix; direct or via
+`search_tool` → `use_tool`, and retry once if the server handshake is still
+finishing on the first prompt), or the lazy `semble` MCP server on Antigravity
+CLI. Calling the wrong name fails with `Tool not found`.
 
 Install (optional):
 
 ```bash
-uv tool install "semble[mcp]"                      # or: pipx install "semble[mcp]"
-semble install --agent claude --type mcp -y        # wire the MCP server into an agent
-semble search "firewall install" . --max-snippet-lines 10   # CLI fallback
+uv tool install "semble[mcp]"                                # or: pipx install "semble[mcp]"
+semble install --agent claude --type mcp subagent -y         # MCP server + semble-search subagent
+semble search "firewall install" . --max-snippet-lines 10    # CLI fallback
 ```
 
-The CLI subcommand for related code is `find-related` (`find_related` as an
-MCP tool). The index builds on first run and is cached under `~/.cache/semble`;
-`semble clear` drops it, `semble savings` reports token savings. Verified
-against semble 0.7.3.
+Pass `--type mcp subagent` with `lowheat` so `semble` does not inject duplicate
+instruction blocks into `AGENTS.md` / `CLAUDE.md`. The CLI subcommand for
+related code is `find-related` (`find_related` as an MCP tool). The index
+builds on first run and is cached under `~/.cache/semble`; `semble clear index`
+(or `semble clear orphans`) cleans it, and `semble savings` reports token
+savings. Verified against semble 0.8.0.
 
 ### Benchmark
 
