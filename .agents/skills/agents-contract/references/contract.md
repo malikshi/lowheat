@@ -1,6 +1,6 @@
 # Agent Instructions
 
-Contract-Version: 2026-12-03.5
+Contract-Version: 2026-12-03.6
 
 Thin cross-agent operating core for software engineering and general work
 (research, writing, analysis, planning, operations); companions and workflow
