@@ -76,22 +76,42 @@ or approval requests.
 ## 3. Parallel `builder` fan-out, workspace mode & `WRITES:` gate
 
 1. **Cut unit cards** per `references/loop.md` (`UNIT`, `INPUT`, `OUTPUT`,
-   `CHECK`, `FAILURE`, `WRITES`). In git repos, record pre-wave
-   `git status --porcelain -uall` to preserve pre-existing edits.
+   `CHECK`, `FAILURE`, `WRITES`). Before every wave, capture a pre-wave
+   baseline: in git repos, record `git rev-parse -q --verify HEAD || echo
+   unborn`, current branch/ref (`git symbolic-ref -q HEAD || echo detached`),
+   `git status --porcelain -uall`, `git diff --binary`, `git diff --cached
+   --binary`, and content hashes of all pre-existing untracked files; in
+   non-git workspaces, record pre-wave paths and content hashes.
 2. **Enforce pairwise disjoint `WRITES:`.** Sequence data dependencies; never
-   parallelize over shared files, generated artifacts, or lockfiles.
+   parallelize over shared files, generated artifacts, lockfiles, global caches,
+   ports, or external state.
 3. **Select workspace mode per wave:**
-   - *Shared workspace (default):* `WRITES:` paths and `CHECK` caches are
-     strictly disjoint.
-   - *Isolated branch/worktree:* concurrent `CHECK` runs share build caches, or
-     a unit tests a discardable experiment. Merge via deterministic scripts,
-     never visual inspection.
+   - *Shared workspace (default):* `WRITES:` paths and repo-local `CHECK`
+     caches are strictly disjoint.
+   - *Separate `git worktree`:* concurrent `CHECK` runs collide on repo-local
+     build caches/artifacts (never switch branches in a shared checkout during a
+     concurrent wave) **and** each unit's `INPUT` and `WRITES:` are clean at
+     `HEAD` (otherwise sequence in the primary workspace). Verify each
+     worktree's `HEAD`/ref did not move and its changes stay inside `WRITES:`
+     relative to `HEAD`, apply only each `VERDICT: PASS` unit's `WRITES:` delta
+     back to the primary tree via deterministic patch/copy without `git commit`
+     (discarding `FAIL`/`BLOCKED`/aborted worktrees), and remove temporary
+     worktrees before merged checks. Reserve an isolated branch (or worktree)
+     for sequential discardable experiments.
 4. **Single model per `builder` unit.** Use coordinator default (or requested
    override); never run competing builder races on one write set.
 5. **Verify boundaries mechanically.** Never end a turn with subagents running.
-   After each wave, run `git status --porcelain -uall` and `git diff --name-only`
-   (or check output paths in non-git workspaces) to verify every edit sits
-   inside an assigned `WRITES:`. Revert out-of-scope edits before merged checks.
+   After every wave (including the primary checkout after worktree patch-back),
+   in git repos confirm `git rev-parse -q --verify HEAD || echo unborn` and
+   branch/ref are unchanged and compare `git status --porcelain -uall`, `git
+   diff --binary`, `git diff --cached --binary`, and pre-existing untracked
+   content hashes outside `PASS` units' `WRITES:` against the pre-wave baseline
+   (or pre/post paths and content hashes outside `PASS` units' `WRITES:` in
+   non-git workspaces). Revert clean tracked files or remove newly created
+   files outside `PASS` units' `WRITES:`; if `HEAD`/ref moved or any
+   pre-existing dirty, untracked, or non-git file outside `PASS` units'
+   `WRITES:` drifted, stop `BLOCKED` immediately without clobbering user work
+   before merged checks.
 
 ## 4. Model panel for read-only verification
 

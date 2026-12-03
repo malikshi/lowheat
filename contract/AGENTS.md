@@ -1,6 +1,6 @@
 # Agent Instructions
 
-Contract-Version: 2026-12-03.8
+Contract-Version: 2026-12-03.9
 
 Thin cross-agent operating core for software engineering and general work
 (research, writing, analysis, planning, operations); companions and workflow
@@ -171,7 +171,8 @@ Each step ends with a verify gate (mechanics in `loop.md`):
    rubric, or schema check for non-code deliverables. Run the fixed check; keep
    or revert (your edits only; cap behavior units at 3 attempts).
 5. **Merge, then review.** Verify `WRITES:` boundaries and merged checks;
-   failed/blocked units return `UNIT`, `VERDICT`, `REASON`, `EVIDENCE`, `SCOPE`.
+   delegated units return `UNIT`, `VERDICT`, `REASON`, `CHANGED`, `CHECKED`,
+   `REJECTED`, `EVIDENCE`, `SCOPE`, `NEXT`.
    Self-review vs Definition of Done (or rubric); shared branches, merges,
    releases, and STOP triggers get fresh independent `reviewer` /
    `review-finder` / `auditor` rounds (`review.md`).
@@ -182,8 +183,10 @@ Each step ends with a verify gate (mechanics in `loop.md`):
 7. **Report, learn, record.** Stop on pass, two rounds without new evidence, or
    budget cap. Report changed, checked, rejected, approvals, unverified; run
    `session-continuity-contract` retro into CodeDNA `rules:`, project `RULES.md`, or
-   upstream contract, or emit handover when paused. Commit with trailers only
-   with explicit approval.
+   upstream contract (land tracked-file retro edits before final review and
+   `ship-check-contract`, or re-run checks and, when applicable, a fresh review
+   round and Stage E `release-gate` afterward), or emit handover when paused.
+   Commit with trailers only with explicit approval.
 
 Fix root causes on failure; never work around or declare done.
 

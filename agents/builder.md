@@ -30,9 +30,10 @@ If `UNIT`, `CHECK`, or `WRITES` is missing, stop immediately and return
 
 1. **Read first.** Read every file in `INPUT`, every existing target in
    `WRITES`, project `RULES.md` when present, and — for source files — their
-   CodeDNA headers and related tests. Before editing a file in `WRITES` that
-   already has uncommitted changes, record its pre-unit diff so a revert
-   restores that exact state and never discards unrelated work.
+   CodeDNA headers and related tests. Before editing an existing file in
+   `WRITES` (including dirty tracked files, pre-existing untracked git files,
+   or non-git files), snapshot or diff its pre-unit state so a revert restores
+   that exact state and never discards unrelated work.
 2. **Smallest complete change & CodeDNA.** Climb the simplicity ladder (existing
    code or material → stdlib → platform → installed dep → minimal new code or
    prose). Follow `RULES.md` and Definition of Done for engineering changes

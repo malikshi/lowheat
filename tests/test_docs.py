@@ -2,12 +2,12 @@
 
 exports: class DocsTestCase
 used_by: none
-rules:   Assert structure and source-to-mirror equality without writing files. The contract must stay thin and under the 24,000-byte per-file rule cap, reference companions by name rather than importing them; every reference path each skill names must exist inside that skill's own directory, all 20 skill reference mirrors and Claude plugin agents must match their contract sources, the skill and contract must agree on precedence, gates, trailers, and the compliance record, the README companion prose must name every registered companion, plugin manifests and skill metadata must keep version parity with pyproject.toml, the caveman and ponytail companions must stay text-only without upstream skill, plugin, binary, layer, or slash-command references, the semble companion must track verified 0.8.0 MCP and subagent usage without bare clear commands, the RTK companion must track verified 1.3.0 infra/git/recall/gain surfaces, the CodeDNA companion must match codedna_check.py's docstring, flag, exit-code, and suffix contracts, and the review companion must pin the upstream taxonomy, reviewer-fallback gates, un-nested subsection hierarchy, canonical report/subject/loop-cap alignment with AGENTS.md, and catalog-printed model-panel naming without hardcoded personal aliases.
-agent:   gemini-4-neon | google | 2026-11-27 | eec2bc8a-0dbb-4284-b7f1-f972f688df68 | covered 4 canonical subagents, read-only vs workspace-write access profiles, and 3 autonomous workflow skills
+rules:   Assert structure and source-to-mirror equality without writing files. The contract must stay thin and under the 24,000-byte per-file rule cap, reference companions by name rather than importing them; every reference path each skill names must exist inside that skill's own directory, all 20 skill reference mirrors and Claude plugin agents must match their contract sources, the skill and contract must agree on precedence, gates, trailers, and the compliance record, the README companion prose must name every registered companion, plugin manifests and skill metadata must keep version parity with pyproject.toml, the caveman and ponytail companions must stay text-only without upstream skill, plugin, binary, layer, or slash-command references, the semble companion must track verified 0.8.0 MCP and subagent usage without bare clear commands, the RTK companion must track verified 1.3.0 infra/git/recall/gain surfaces, the CodeDNA companion must match codedna_check.py's docstring, flag, exit-code, and suffix contracts, the loop companion must align with builder's 9-field unit return, review.md's ship gate, and session-continuity-contract's resume/retro/handover contracts, and the review companion must pin the upstream taxonomy, reviewer-fallback gates, un-nested subsection hierarchy, canonical report/subject/loop-cap alignment with AGENTS.md, and catalog-printed model-panel naming without hardcoded personal aliases.
 agent:   gemini-4-carbon | google | 2026-11-27 | 9ec49824-9829-4aa5-b278-4928d5702b9c | pinned closed skill frontmatter, 4-layer orchestration routing, 3-agent model panel, and skill diet
 agent:   gemini-4-neon | google | 2026-12-03 | bcc23aea-cf9e-4fae-9fa3-93db28d164e6 | covered engineering+general contract, 20 standalone skill mirrors, skill metadata parity, and Claude/Codex plugin manifests
 agent:   gemini-4-neon | google | 2026-12-03 | e07d18d7-58fe-4186-873e-72e887bf7cb8 | pinned caveman/ponytail cores, semble 0.8.0, RTK 1.3.0, and codedna.md checker parity
 agent:   gemini-4-neon | google | 2026-12-03 | e07d18d7-58fe-4186-873e-72e887bf7cb8 | pinned review.md hierarchy, report/severity/loop-cap alignment, and normalized wrap-sensitive marker checks
+agent:   gemini-4-neon | google | 2026-12-03 | e07d18d7-58fe-4186-873e-72e887bf7cb8 | pinned loop.md builder-return, TDD/CodeDNA, review-gate, and continuity-handover alignment
 message: Kept above the 800-line soft ceiling as one cohesive contract/packaging guardrail suite until suite reorganization.
 """
 
@@ -101,7 +101,7 @@ class DocsTestCase(unittest.TestCase):
                 self.assertEqual(source.read_bytes(), mirror.read_bytes(), mirror)
 
     def test_loop_companion_pins_the_unit_gates(self) -> None:
-        loop = (install.CONTRACT_DIR / "loop.md").read_text(encoding="utf-8")
+        loop = " ".join((install.CONTRACT_DIR / "loop.md").read_text(encoding="utf-8").split())
 
         for marker in (
             "Step 0",
@@ -122,6 +122,84 @@ class DocsTestCase(unittest.TestCase):
             self.assertIn(marker, loop)
         self.assertNotIn("drops the gist's `RULES.md`", loop)
         self.assertNotIn("5 Self-review", loop)
+
+    def test_loop_companion_aligns_builder_review_and_continuity_contracts(self) -> None:
+        loop = " ".join((install.CONTRACT_DIR / "loop.md").read_text(encoding="utf-8").split())
+        contract = " ".join(AGENTS.read_text(encoding="utf-8").split())
+        builder = (install.AGENTS_DIR / "builder.md").read_text(encoding="utf-8")
+
+        for field in ("UNIT", "VERDICT", "REASON", "CHANGED", "CHECKED", "REJECTED", "EVIDENCE", "SCOPE", "NEXT"):
+            with self.subTest(return_field=field):
+                self.assertIn(f"{field}:", loop)
+                self.assertIn(f"{field}:", builder)
+                self.assertIn(f"`{field}`", contract)
+        for marker in (
+            "if `UNIT`, `CHECK`, or `WRITES` is missing",
+            "Follow TDD (`RED → GREEN → IMPROVE`)",
+            "`codedna_check.py`",
+            "revert the failed attempt",
+            "non-git workspaces",
+            "separate `git worktree` (never a bare branch switch",
+            "git rev-parse -q --verify HEAD || echo unborn",
+            "git symbolic-ref -q HEAD || echo detached",
+            "git diff --binary",
+            "git diff --cached --binary",
+            "pre-existing untracked git files, or non-git files",
+            "clean at `HEAD` (otherwise sequence in the primary workspace)",
+            "each `VERDICT: PASS` unit's `WRITES:` delta",
+            "outside `PASS` units' `WRITES:`",
+            "stop `BLOCKED` immediately without clobbering user work",
+            "before final independent review and `ship-check-contract`",
+            "`ship-check-contract` Stage E (`release-gate` / `Ship Packet` refresh)",
+            "inline five-element review completed",
+            "budget cap, or `>80%` context pressure",
+            "Shared branches, merges, releases, and STOP triggers",
+            "coordinator confirms read-only reviewers left the worktree unchanged",
+            "`INTRODUCED MEDIUM`",
+            '"Keep" here means keep in the working tree',
+            "skip `RULES.md` if no durable cross-file invariant",
+            "`DONE_WITH_CONCERNS`",
+            "`Handover Status:`",
+            "resume intake",
+        ):
+            with self.subTest(loop_marker=marker):
+                self.assertIn(marker, loop)
+        for retired in ('"Ship" here means', "Karpathy-style loop gist", "At minimum, a `FAIL` or `BLOCKED` return", "git diff HEAD --name-only"):
+            with self.subTest(retired=retired):
+                self.assertNotIn(retired, loop)
+
+    def test_teams_continuity_and_builder_align_with_loop_boundaries(self) -> None:
+        contract = " ".join(AGENTS.read_text(encoding="utf-8").split())
+        teams = " ".join((install.SKILLS_DIR / "agent-teams-contract" / "SKILL.md").read_text(encoding="utf-8").split())
+        continuity = " ".join(
+            (install.SKILLS_DIR / "session-continuity-contract" / "SKILL.md").read_text(encoding="utf-8").split()
+        )
+        builder = " ".join((install.AGENTS_DIR / "builder.md").read_text(encoding="utf-8").split())
+
+        for marker in (
+            "Separate `git worktree`",
+            "git rev-parse -q --verify HEAD || echo unborn",
+            "git diff --cached --binary",
+            "clean at `HEAD` (otherwise sequence in the primary workspace)",
+            "each `VERDICT: PASS` unit's `WRITES:` delta",
+            "outside `PASS` units' `WRITES:`",
+            "without `git commit`",
+            "stop `BLOCKED` immediately without clobbering user work",
+        ):
+            with self.subTest(teams_marker=marker):
+                self.assertIn(marker, teams)
+        self.assertNotIn("git diff HEAD --name-only", teams)
+        for marker in (
+            "before final independent review and `ship-check-contract`",
+            "`ship-check-contract` Stage E (`release-gate` / `Ship Packet` refresh)",
+            "budget cap, or **>80% context usage**",
+        ):
+            with self.subTest(continuity_marker=marker):
+                self.assertIn(marker, continuity)
+        self.assertIn("before final review and `ship-check-contract`", contract)
+        self.assertIn("when applicable, a fresh review round and Stage E `release-gate` afterward", contract)
+        self.assertIn("snapshot or diff its pre-unit state", builder)
+        self.assertIn("pre-existing untracked git files, or non-git files", builder)
 
     def test_project_rulebook_is_documented_but_not_installed(self) -> None:
         contract = AGENTS.read_text(encoding="utf-8")

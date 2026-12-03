@@ -56,11 +56,17 @@ recoveries. Extract **only verified, durable invariants** to their single home:
 - Never relax hard gates (commit/push approval, secrets, destructive or
   irreversible actions) inside `RULES.md`.
 - Skip `RULES.md` edits when no durable cross-file invariant was learned.
+- Land tracked-file retro edits (CodeDNA headers, `RULES.md`, tests/scripts)
+  before final independent review and `ship-check-contract` — or if added
+  afterward, re-run touched checks, `codedna_check.py`, a fresh independent
+  review round, and `ship-check-contract` Stage E (`release-gate` / `Ship
+  Packet` refresh) whenever `ship-check-contract` already ran.
 
 ## 4. Autonomous handover (`handover`)
 
 Emit a self-contained handover packet automatically on a hard gate, 3-attempt /
-3-remediation cap, 2 rounds without new evidence, or **>80% context usage**.
+3-remediation cap, 2 rounds without new evidence, budget cap, or **>80% context
+usage**.
 Populate every field from verified disk and command output (never memory),
 directly in chat or out-of-repo scratch:
 
