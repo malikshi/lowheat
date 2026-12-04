@@ -1,13 +1,13 @@
 """test_install.py — Tests for the per-harness contract installer.
 
-exports: class ConflictGuardTestCase | class DryRunTestCase | class GrokRulesTestCase | class InstallerTestCase | class MirrorTestCase | class ProjectScopeTestCase
+exports: class ConflictGuardTestCase | class DryRunTestCase | class GrokRulesTestCase | class InstallerTestCase | class MirrorTestCase | class ProjectScopeTestCase | class UninstallTestCase
 used_by: none
-rules:   Load install.py by file path — the repo root is not a package. Every case runs against a temporary home or root so a test never rewrites real harness configs, and every emitted link must resolve to the contract source or the skill source. The contract is thin and names companions by filename, so the cases assert those files ship beside it and no `@` import is required. Directory comparisons ignore Python bytecode caches. Sync and `--check` coverage verifies all 8 contract mirrors, sibling skill companions, Claude plugin agent renders, and 1-level nested YAML frontmatter validation.
-agent:   gemini-4-carbon | google | 2026-11-24 | unknown | covered agy: both ~/.gemini/config rule names, its skills dir, and the project alias
+rules:   Load install.py by file path — the repo root is not a package. Every case runs against a temporary home or root so a test never rewrites real harness configs, and every emitted link must resolve to the contract source or the skill source. The contract is thin and names companions by filename, so the cases assert those files ship beside it and no `@` import is required. Directory comparisons ignore Python bytecode caches. Sync and `--check` coverage verifies all 8 contract mirrors, sibling skill companions, Claude plugin agent renders, and 1-level nested YAML frontmatter validation. Uninstall coverage verifies owned-path removal and user-state preservation in both scopes.
 agent:   gemini-4-neon | google | 2026-11-26 | d7bcc136-70e7-4923-8114-ec7f030fb78d | updated multi-skill install test to use temporary skill fixtures after retiring delete-comment
 agent:   gemini-4-neon | google | 2026-11-27 | eec2bc8a-0dbb-4284-b7f1-f972f688df68 | verified all 4 canonical agents (RO/RW) and all 4 repo skills install across harnesses
 agent:   gemini-4-carbon | google | 2026-11-27 | 9ec49824-9829-4aa5-b278-4928d5702b9c | added skill manifest frontmatter validation tests
 agent:   gemini-4-neon | google | 2026-12-03 | bcc23aea-cf9e-4fae-9fa3-93db28d164e6 | covered 8-file contract mirrors, sync_skill_companions, sync_plugin_agents, nested YAML frontmatter, stale plugin-agent --check, and non-UTF-8 target handling
+agent:   unknown | unknown | 2026-12-04 | unknown | covered user and project uninstall ownership, copied-tree guards, dry runs, and boundary refusal
 message: Kept above the 800-line soft ceiling as one cohesive installer test suite until suite reorganization.
 """
 
@@ -1362,6 +1362,183 @@ class ConflictGuardTestCase(unittest.TestCase):
 
     def apply(self) -> None:
         install.main(["--scope", "project", "--root", str(self.root)])
+
+
+class UninstallTestCase(unittest.TestCase):
+    def setUp(self) -> None:
+        self.home = Path(tempfile.mkdtemp())
+        self.root = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: __import__("shutil").rmtree(self.home, ignore_errors=True))
+        self.addCleanup(lambda: __import__("shutil").rmtree(self.root, ignore_errors=True))
+
+    def run_main(self, *args: str) -> tuple[int, str, str]:
+        stdout = io.StringIO()
+        stderr = io.StringIO()
+        with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            code = install.main(list(args))
+        return code, stdout.getvalue(), stderr.getvalue()
+
+    def test_user_uninstall_removes_links_skills_and_rendered_agents(self) -> None:
+        self.assertEqual(0, self.run_main("--home", str(self.home), "--harness", "claude")[0])
+
+        code, output, _ = self.run_main(
+            "--home", str(self.home), "--harness", "claude", "--uninstall"
+        )
+
+        self.assertEqual(0, code)
+        self.assertIn("removed", output)
+        base = self.home / ".claude"
+        for name in ("AGENTS.md", "CLAUDE.md", *install.COMPANIONS):
+            target = base / name
+            self.assertFalse(target.exists() or target.is_symlink(), target)
+        self.assertFalse((base / "skills" / "agents-contract").exists())
+        self.assertFalse((base / "agents" / "reviewer.md").exists())
+        self.assertEqual([], [p for p in base.rglob("*") if p.is_file() or p.is_symlink()])
+
+    def test_user_uninstall_keeps_edited_agents_and_foreign_links(self) -> None:
+        self.run_main("--home", str(self.home), "--harness", "claude")
+        agent = self.home / ".claude" / "agents" / "reviewer.md"
+        agent.write_text("MY OWN AGENT\n", encoding="utf-8")
+        foreign = self.home / ".claude" / "RTK.md"
+        foreign.unlink()
+        foreign.symlink_to(self.home / "elsewhere.md")
+
+        code, output, _ = self.run_main(
+            "--home", str(self.home), "--harness", "claude", "--uninstall"
+        )
+
+        self.assertEqual(0, code)
+        self.assertIn(f"kept {agent} (not owned)", output)
+        self.assertIn(f"kept {foreign} (not owned)", output)
+        self.assertEqual("MY OWN AGENT\n", agent.read_text(encoding="utf-8"))
+        self.assertTrue(foreign.is_symlink())
+        self.assertFalse((self.home / ".claude" / "AGENTS.md").exists())
+
+    def test_user_uninstall_removes_a_copied_skill_tree_only_when_identical(self) -> None:
+        self.run_main("--home", str(self.home), "--harness", "fx")
+        tree = self.home / ".fx" / "skills" / "agents-contract"
+        self.assertTrue(tree.is_dir())
+
+        code, output, _ = self.run_main(
+            "--home", str(self.home), "--harness", "fx", "--uninstall"
+        )
+
+        self.assertEqual(0, code)
+        self.assertIn(f"removed {tree}", output)
+        self.assertFalse(tree.exists())
+
+        self.run_main("--home", str(self.home), "--harness", "fx")
+        (tree / "SKILL.md").write_text("USER EDIT\n", encoding="utf-8")
+        code, output, _ = self.run_main(
+            "--home", str(self.home), "--harness", "fx", "--uninstall"
+        )
+        self.assertEqual(0, code)
+        self.assertIn(f"kept {tree} (not owned)", output)
+        self.assertTrue(tree.is_dir())
+
+    def test_grok_uninstall_removes_rules_and_prior_agent_renders(self) -> None:
+        self.run_main("--home", str(self.home), "--harness", "grok")
+        current = install.render_agent(install.AGENTS_DIR / "reviewer.md", "grok")
+        body = current.split("---", 2)[2]
+        stale_header = (
+            "---\n"
+            "name: reviewer\n"
+            "description: Independent ship-gate review of a finished change.\n"
+            "readonly: true\n"
+            "tools: shell_command, read_file, grep, glob\n"
+            "---"
+        )
+        agent = self.home / ".grok" / "agents" / "reviewer.md"
+        agent.write_text(stale_header + body, encoding="utf-8")
+
+        code, output, _ = self.run_main(
+            "--home", str(self.home), "--harness", "grok", "--uninstall"
+        )
+
+        self.assertEqual(0, code)
+        self.assertIn(f"removed {agent}", output)
+        for name in install.COMPANIONS:
+            rule = self.home / ".grok" / "rules" / name
+            self.assertFalse(rule.exists() or rule.is_symlink(), rule)
+
+    def test_project_uninstall_keeps_a_modified_file_and_removes_the_rest(self) -> None:
+        self.run_main("--scope", "project", "--root", str(self.root), "--harness", "claude")
+        agents = self.root / "AGENTS.md"
+        agents.write_text("PROJECT OWN\n", encoding="utf-8")
+
+        code, output, _ = self.run_main(
+            "--scope", "project", "--root", str(self.root), "--harness", "claude", "--uninstall"
+        )
+
+        self.assertEqual(0, code)
+        self.assertIn(f"kept {agents} (not owned)", output)
+        self.assertEqual("PROJECT OWN\n", agents.read_text(encoding="utf-8"))
+        for name in ("CLAUDE.md", *install.COMPANIONS):
+            target = self.root / name
+            self.assertFalse(target.exists() or target.is_symlink(), target)
+
+    def test_uninstall_dry_run_reports_without_removing(self) -> None:
+        self.run_main("--home", str(self.home), "--harness", "claude")
+
+        code, output, _ = self.run_main(
+            "--home", str(self.home), "--harness", "claude", "--uninstall", "--dry-run"
+        )
+
+        self.assertEqual(0, code)
+        self.assertIn("remove", output)
+        self.assertIn("(dry run)", output)
+        self.assertTrue((self.home / ".claude" / "AGENTS.md").is_symlink())
+
+    def test_uninstall_never_syncs_the_checkout_mirrors(self) -> None:
+        self.run_main("--home", str(self.home), "--harness", "claude")
+
+        with mock.patch.object(install, "_sync_mirrors") as sync:
+            code, _, _ = self.run_main(
+                "--home", str(self.home), "--harness", "claude", "--uninstall"
+            )
+
+        self.assertEqual(0, code)
+        sync.assert_not_called()
+
+    def test_second_uninstall_reports_missing_and_exits_zero(self) -> None:
+        self.run_main("--home", str(self.home), "--harness", "claude")
+        self.run_main("--home", str(self.home), "--harness", "claude", "--uninstall")
+
+        code, output, _ = self.run_main(
+            "--home", str(self.home), "--harness", "claude", "--uninstall"
+        )
+
+        self.assertEqual(0, code)
+        self.assertIn("missing", output)
+
+    def test_check_and_uninstall_cannot_be_combined(self) -> None:
+        code, _, stderr = self.run_main(
+            "--home", str(self.home), "--harness", "claude", "--uninstall", "--check"
+        )
+
+        self.assertEqual(1, code)
+        self.assertIn("cannot be combined", stderr)
+
+    def test_project_uninstall_refuses_a_symlinked_parent_inside_root(self) -> None:
+        outside = Path(tempfile.mkdtemp())
+        evil = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: __import__("shutil").rmtree(outside, ignore_errors=True))
+        self.addCleanup(lambda: __import__("shutil").rmtree(evil, ignore_errors=True))
+        (outside / "rules").mkdir()
+        rule = outside / "rules" / "AGENTS.md"
+        rule.write_text("OUTSIDE\n", encoding="utf-8")
+        (evil / ".grok").symlink_to(outside)
+        agents = evil / "AGENTS.md"
+        agents.write_bytes((install.CONTRACT_DIR / "AGENTS.md").read_bytes())
+
+        code, _, stderr = self.run_main(
+            "--scope", "project", "--root", str(evil), "--harness", "grok", "--uninstall"
+        )
+
+        self.assertEqual(1, code)
+        self.assertIn("symlinked directory", stderr)
+        self.assertEqual("OUTSIDE\n", rule.read_text(encoding="utf-8"))
+        self.assertTrue(agents.is_file(), "no target may be removed before the preflight passes")
 
 
 if __name__ == "__main__":

@@ -86,6 +86,8 @@ python3 install.py --harness auto         # only detected harnesses
 python3 install.py --harness grok         # one harness
 python3 install.py --scope project --root /path/to/repo   # commit with the repo
 python3 install.py --scope project --root . --force       # replace a foreign AGENTS.md
+python3 install.py --uninstall                            # remove a user install
+python3 install.py --uninstall --scope project --root /path/to/repo
 ```
 
 Each harness gets the shape it can actually read. User scope links; project
@@ -149,6 +151,16 @@ and exits 1 without touching it. `--force` replaces it outright; copy anything
 you want to keep before running it. Project scope also refuses to run against
 the lowheat checkout itself, where it would duplicate `contract/` back into the
 repo root.
+
+**Uninstall reverses a selected install without touching user state.**
+`--uninstall` walks the same per-harness plan and removes only paths it can
+prove the installer wrote: a symlink resolving to the checkout, a copied file
+whose bytes still match its source, a copied skill tree that matches file for
+file, or a rendered agent whose body is unchanged. A user-edited agent, a
+foreign symlink, a modified project file, or a skill tree with extra files is
+reported as `kept` and left in place. `--dry-run` reports every decision
+without writing, and the installer's mirrors under `.agents/skills` are never
+removed.
 
 ### Project rules (`RULES.md`)
 
@@ -253,7 +265,7 @@ so prefer the installer for the per-harness layout and cleanup.
 
 | Path | Purpose |
 |---|---|
-| `install.py` | Adapter-driven installer — links or copies the contract, companions, aliases, and skills across 26 harnesses, renders subagents per harness, and syncs skill `references/*.md` mirrors and plugin `agents/*.md` renders |
+| `install.py` | Adapter-driven installer — installs, removes, or checks the contract, companions, aliases, and skills across 26 harnesses, renders subagents per harness, and syncs skill `references/*.md` mirrors and plugin `agents/*.md` renders |
 | `.claude-plugin/{plugin.json,marketplace.json}` | Claude Code plugin and marketplace manifests — ships `.agents/skills` and `agents/*.md`, zero hooks |
 | `.codex-plugin/plugin.json` | Codex plugin manifest — ships `.agents/skills/` and bundled runtime role references, zero hooks |
 | `.agents/plugins/marketplace.json` | Codex plugin marketplace catalog entry for `lowheat` |

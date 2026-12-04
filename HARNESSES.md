@@ -102,10 +102,12 @@ python3 install.py --detect
 python3 install.py --check --harness fx
 python3 install.py --harness auto
 python3 install.py --scope project --root /path/to/repo
+python3 install.py --uninstall --harness fx
 ```
 
 The installer refuses foreign files, replaces them with `--force`, and reports
-`unchanged` on an idempotent re-run. `--check` is read-only and exits 1 on stale
-or missing selected paths. Restart the harness after a refresh: instruction and
-skill metadata load at session start, and most harnesses re-scan agent files
-each turn.
+`unchanged` on an idempotent re-run. `--uninstall` reverses the selected user or
+project install, removing only paths it owns and reporting user-owned files as
+`kept`. `--check` is read-only and exits 1 on stale or missing selected paths.
+Restart the harness after a refresh: instruction and skill metadata load at
+session start, and most harnesses re-scan agent files each turn.
