@@ -5,12 +5,12 @@ used_by: README.md → the install section
 used_by: tests/test_install.py → AGENTS_DIR, CONTRACT_DIR, HARNESSES, HOME_DIR, SKILL_DIR, SKILL_DIRS, HarnessPlan, apply_plan, detect, find_conflicts, main, plan_harnesses, plan_project, render_agent, render_agents, render_grok_rules, sync_contract_mirror, uninstall_plan, validate_skill [cascade]
 used_by: tests/test_docs.py → CONTRACT_DIR, SKILL_DIR, SKILLS_DIR, COMPANIONS, AGENTS_DIR, validate_skill [cascade]
 related: contract/AGENTS.md is the source and contract/*.md are its companions.
-rules:   Emit per harness from SPECS, never hand-copy. Canonical subagents live in `contract/agents/*.md` as one markdown body with an optional `access:` frontmatter field (`read-only` default, or `workspace-write`); `agent_format` renders that body into each harness's subagent file shape (markdown frontmatter, Gemini tool list, opencode permission block, or Codex TOML), because a definition written for one harness does not load in another. Agents are written, never linked, since the bytes differ per harness, and they are a user-scope surface only: no project agent directory is assumed. A differing existing agent file is user-owned and refused unless --force. AGENTS.md is the thin core and names its companions by bare filename, so every harness receives the contract plus the companions beside it, or as standalone rules where the harness scans a rules directory. User scope symlinks unless a harness refuses links; fx gets regular files and a real skill copy. Project scope copies, refuses symlinked parent directories inside `--root`, and writes through `mkstemp` (`O_EXCL`) so pre-planted `.staged` or directory symlinks never clobber files outside `--root`. Every skill under `.agents/skills` that holds a valid `SKILL.md` (closed YAML frontmatter including 1-level nested mapping blocks, matching `name`, and non-empty `description`, enforced by `validate_skill`) is installed; harnesses with `central_skills` wire `~/.agents/skills/*`, and `--harness auto` includes the central `agents` fallback whenever at least one harness is detected. Syncing mirrors refreshes all 8 `agents-contract` references, sibling skill companion and role references (`sync_agent_references`, `sync_skill_companions`), and Claude plugin agents under `agents/` (`sync_plugin_agents`), and `--check` flags drift across all of them. A broken symlink contributes nothing, so verify every emitted path before reporting success. Never overwrite a file the user owns: a differing regular file or directory is refused unless --force, which replaces it outright. Directory comparisons and copies ignore Python bytecode caches, which tests recreate. User scope links a harness's several rule filenames at ONE target so a harness that dedups by realpath loads the contract once; project scope gets no alias for agy, whose 24,000-byte per-file rule cap and 20,000-token rules budget would otherwise be spent twice. Uninstall (`--uninstall`) removes only paths a plan can prove the installer wrote — a link resolving to its source, a copied file or tree whose bytes still match, or a current or prior rendered agent whose body is unchanged — and reports every other path as kept.
-agent:   gemini-4-neon | google | 2026-11-26 | d7bcc136-70e7-4923-8114-ec7f030fb78d | updated stale 30 KB agy rule note after slimming AGENTS.md under 24,000 bytes
+rules:   Emit per harness from SPECS, never hand-copy. Canonical subagents live in `contract/agents/*.md` as one markdown body with an optional `access:` frontmatter field (`read-only` default, or `workspace-write`); `agent_format` renders that body into each harness's subagent file shape (markdown frontmatter, Gemini tool list, opencode permission block, or Codex TOML), because a definition written for one harness does not load in another. Agents are written, never linked, since the bytes differ per harness, and they are a user-scope surface only: no project agent directory is assumed. A differing existing agent file is user-owned and refused unless --force. AGENTS.md is the thin core and names its companions by bare filename, so every harness receives the contract plus the companions beside it, or as standalone rules where the harness scans a rules directory. User scope symlinks unless a harness refuses links; fx gets regular files and a real skill copy. Project scope copies, refuses symlinked parent directories inside `--root`, and writes through `mkstemp` (`O_EXCL`) so pre-planted `.staged` or directory symlinks never clobber files outside `--root`. Every skill under `.agents/skills` that holds a valid `SKILL.md` (closed YAML frontmatter including 1-level nested mapping blocks, matching `name`, and non-empty `description`, enforced by `validate_skill`) is installed; harnesses with `central_skills` wire `~/.agents/skills/*`, and `--harness auto` includes the central `agents` fallback whenever at least one harness is detected. Syncing mirrors refreshes all 8 `agents-contract` references, sibling skill companion and role references (`sync_agent_references`, `sync_skill_companions`), and Claude plugin agents under `agents/` (`sync_plugin_agents`), and `--check` flags drift across all of them. A broken symlink contributes nothing, so verify every emitted path before reporting success. Never overwrite a file the user owns: a differing regular file or directory is refused unless --force, which replaces it outright. Directory comparisons and copies ignore Python bytecode caches, which tests recreate. User scope links a harness's several rule filenames at ONE target so a harness that dedups by realpath loads the contract once; project scope gets no alias for agy, whose 24,000-byte per-file rule cap and 20,000-token rules budget would otherwise be spent twice. Uninstall (`--uninstall`) removes only paths a plan can prove the installer wrote — a link resolving to its source, a copied file or tree whose bytes still match, or a current or prior rendered agent whose body is unchanged — and reports every other path as kept. Decide every uninstall target's ownership before removing any, because a shared link's removal changes how later links resolve.
 agent:   gemini-4-neon | google | 2026-11-27 | eec2bc8a-0dbb-4284-b7f1-f972f688df68 | added read-only and workspace-write agent access profiles for builder and auditor rendering
 agent:   gemini-4-carbon | google | 2026-11-27 | 9ec49824-9829-4aa5-b278-4928d5702b9c | hardened strict YAML frontmatter validation, O_EXCL staging, project symlink-parent guards, and central .agents skill fallback
 agent:   gemini-4-neon | google | 2026-12-03 | bcc23aea-cf9e-4fae-9fa3-93db28d164e6 | parsed nested YAML frontmatter metadata, synced standalone skill mirrors for *-contract skills, hardened non-UTF-8 checks, and rendered Claude plugin agents under agents/
 agent:   unknown | unknown | 2026-12-04 | unknown | added --uninstall for user and project scope, removing only paths whose ownership the plan can prove
+agent:   unknown | unknown | 2026-12-04 | unknown | fixed uninstall ordering by deciding every target's ownership before any shared symlink is removed
 message: Kept above the 800-line soft ceiling so the zero-dependency bootstrap installer runs as a single standalone script (`python3 install.py`) without an internal package split.
 """
 
@@ -1028,15 +1028,30 @@ def _uninstall_action(plan: HarnessPlan, target: Path, owned: bool, dry_run: boo
     return f"{plan.harness}: {_remove_target(target)} {target}"
 
 
-def _plan_targets(plan: HarnessPlan, contract_dir: Path) -> list[Path]:
-    """Return every path a plan writes, including standalone rules.
+def _plan_uninstall_decisions(
+    plan: HarnessPlan, contract_dir: Path, canonical_bodies: set[str]
+) -> list[tuple[Path, bool]]:
+    """Return every planned target with whether the installer owns it.
 
-    Rules:   Uninstall preflights every boundary before deleting anything, so one symlinked parent cannot leave a half-removed install.
+    Rules:   Decide the whole plan before removing anything, because deleting a shared symlink changes how a later target resolves; a legacy link through `~/.agents/skills/*` would otherwise look unowned once that shared link is gone.
     """
-    targets = [*plan.links, *plan.dirs, *plan.files]
+    decisions: list[tuple[Path, bool]] = []
+    for target, source in plan.links.items():
+        _guard_parent(target, plan.boundary)
+        owned = _owned_file(target, source.read_bytes()) if plan.copy else _owned_link(target, source)
+        decisions.append((target, owned))
+    for target, source in plan.dirs.items():
+        _guard_parent(target, plan.boundary)
+        decisions.append((target, _same_tree(target, source)))
+    for target, text in plan.files.items():
+        _guard_parent(target, plan.boundary)
+        decisions.append((target, _owned_render(target, text, canonical_bodies)))
     if plan.rules_dir is not None:
-        targets.extend(plan.rules_dir / name for name in render_grok_rules(contract_dir))
-    return targets
+        for name, text in render_grok_rules(contract_dir).items():
+            target = plan.rules_dir / name
+            _guard_parent(target, plan.boundary)
+            decisions.append((target, _owned_file(target, text.encode("utf-8"))))
+    return decisions
 
 
 def uninstall_plan(
@@ -1047,26 +1062,13 @@ def uninstall_plan(
 ) -> list[str]:
     """Remove exactly the paths one harness plan installed and nothing else.
 
-    Rules:   Ownership follows the writer: copy mode removes a regular file whose bytes match its source, link mode removes only a symlink resolving to its source, and a copied tree goes only when `_same_tree` matches. Rendered agents also remove a prior release render whose body is unchanged. Missing and user-owned paths are reported and left alone; a dry run writes nothing.
+    Rules:   Ownership follows the writer: copy mode removes a regular file whose bytes match its source, link mode removes only a symlink resolving to its source, and a copied tree goes only when `_same_tree` matches. Rendered agents also remove a prior release render whose body is unchanged. Decide every target before removing any, so one owned link cannot change another's ownership; missing and user-owned paths are reported and left alone, and a dry run writes nothing.
     """
-    actions: list[str] = []
-    for target, source in plan.links.items():
-        _guard_parent(target, plan.boundary)
-        owned = _owned_file(target, source.read_bytes()) if plan.copy else _owned_link(target, source)
-        actions.append(_uninstall_action(plan, target, owned, dry_run))
-    for target, source in plan.dirs.items():
-        _guard_parent(target, plan.boundary)
-        actions.append(_uninstall_action(plan, target, _same_tree(target, source), dry_run))
-    for target, text in plan.files.items():
-        _guard_parent(target, plan.boundary)
-        owned = _owned_render(target, text, canonical_bodies)
-        actions.append(_uninstall_action(plan, target, owned, dry_run))
-    if plan.rules_dir is not None:
-        for name, text in render_grok_rules(contract_dir).items():
-            target = plan.rules_dir / name
-            _guard_parent(target, plan.boundary)
-            actions.append(_uninstall_action(plan, target, _owned_file(target, text.encode("utf-8")), dry_run))
-    return actions
+    decisions = _plan_uninstall_decisions(plan, contract_dir, canonical_bodies)
+    return [
+        _uninstall_action(plan, target, owned, dry_run)
+        for target, owned in decisions
+    ]
 
 
 def print_harnesses(home: Path, show_status: bool = True) -> None:
@@ -1247,16 +1249,15 @@ def _uninstall_selected(
 ) -> list[str]:
     """Remove each selected harness's paths once, skipping shared targets already handled.
 
-    Rules:   Cline and the central `.agents` adapter share targets, so deduplicate links, trees, and rendered files exactly as the installer does; print every action and return it.
+    Rules:   Cline and the central `.agents` adapter share targets, so deduplicate links, trees, and rendered files exactly as the installer does. Decide ownership for every remaining target before deleting anything, because removing a shared symlink changes how links through it resolve. Print every action and return it.
     """
     emitted: set[Path] = set()
     actions: list[str] = []
     canonical_bodies = _canonical_agent_bodies(contract_dir)
-    selected = [plan for name, plan in plans.items() if name in chosen]
-    for plan in selected:
-        for target in _plan_targets(plan, contract_dir):
-            _guard_parent(target, plan.boundary)
-    for plan in selected:
+    decided: list[tuple[HarnessPlan, list[tuple[Path, bool]]]] = []
+    for plan in plans.values():
+        if plan.harness not in chosen:
+            continue
         unique = HarnessPlan(
             plan.harness,
             {t: s for t, s in plan.links.items() if t not in emitted},
@@ -1269,7 +1270,10 @@ def _uninstall_selected(
         emitted.update(unique.links)
         emitted.update(unique.dirs)
         emitted.update(unique.files)
-        for action in uninstall_plan(unique, contract_dir, canonical_bodies, dry_run):
+        decided.append((unique, _plan_uninstall_decisions(unique, contract_dir, canonical_bodies)))
+    for plan, decisions in decided:
+        for target, owned in decisions:
+            action = _uninstall_action(plan, target, owned, dry_run)
             print(action)
             actions.append(action)
     return actions

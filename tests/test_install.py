@@ -2,12 +2,12 @@
 
 exports: class ConflictGuardTestCase | class DryRunTestCase | class GrokRulesTestCase | class InstallerTestCase | class MirrorTestCase | class ProjectScopeTestCase | class UninstallTestCase
 used_by: none
-rules:   Load install.py by file path — the repo root is not a package. Every case runs against a temporary home or root so a test never rewrites real harness configs, and every emitted link must resolve to the contract source or the skill source. The contract is thin and names companions by filename, so the cases assert those files ship beside it and no `@` import is required. Directory comparisons ignore Python bytecode caches. Sync and `--check` coverage verifies all 8 contract mirrors, sibling skill companions, Claude plugin agent renders, and 1-level nested YAML frontmatter validation. Uninstall coverage verifies owned-path removal and user-state preservation in both scopes.
-agent:   gemini-4-neon | google | 2026-11-26 | d7bcc136-70e7-4923-8114-ec7f030fb78d | updated multi-skill install test to use temporary skill fixtures after retiring delete-comment
+rules:   Load install.py by file path — the repo root is not a package. Every case runs against a temporary home or root so a test never rewrites real harness configs, and every emitted link must resolve to the contract source or the skill source. The contract is thin and names companions by filename, so the cases assert those files ship beside it and no `@` import is required. Directory comparisons ignore Python bytecode caches. Sync and `--check` coverage verifies all 8 contract mirrors, sibling skill companions, Claude plugin agent renders, and 1-level nested YAML frontmatter validation. Uninstall coverage verifies owned-path removal, user-state preservation in both scopes, and ownership decisions made before any shared link is removed.
 agent:   gemini-4-neon | google | 2026-11-27 | eec2bc8a-0dbb-4284-b7f1-f972f688df68 | verified all 4 canonical agents (RO/RW) and all 4 repo skills install across harnesses
 agent:   gemini-4-carbon | google | 2026-11-27 | 9ec49824-9829-4aa5-b278-4928d5702b9c | added skill manifest frontmatter validation tests
 agent:   gemini-4-neon | google | 2026-12-03 | bcc23aea-cf9e-4fae-9fa3-93db28d164e6 | covered 8-file contract mirrors, sync_skill_companions, sync_plugin_agents, nested YAML frontmatter, stale plugin-agent --check, and non-UTF-8 target handling
 agent:   unknown | unknown | 2026-12-04 | unknown | covered user and project uninstall ownership, copied-tree guards, dry runs, and boundary refusal
+agent:   unknown | unknown | 2026-12-04 | unknown | covered legacy skill chains that point through the shared central link
 message: Kept above the 800-line soft ceiling as one cohesive installer test suite until suite reorganization.
 """
 
@@ -1435,6 +1435,26 @@ class UninstallTestCase(unittest.TestCase):
         self.assertEqual(0, code)
         self.assertIn(f"kept {tree} (not owned)", output)
         self.assertTrue(tree.is_dir())
+
+    def test_user_uninstall_resolves_legacy_skill_chains_before_removing_them(self) -> None:
+        central = self.home / ".agents" / "skills" / "agents-contract"
+        central.parent.mkdir(parents=True)
+        central.symlink_to(install.SKILL_DIR)
+        chained = [
+            self.home / ".factory" / "skills" / "agents-contract",
+            self.home / ".pi" / "agent" / "skills" / "agents-contract",
+            self.home / ".jcode" / "skills" / "agents-contract",
+        ]
+        for target in chained:
+            target.parent.mkdir(parents=True)
+            target.symlink_to(central)
+
+        code, _, _ = self.run_main("--home", str(self.home), "--harness", "all", "--uninstall")
+
+        self.assertEqual(0, code)
+        self.assertFalse(central.is_symlink(), central)
+        for target in chained:
+            self.assertFalse(target.is_symlink(), target)
 
     def test_grok_uninstall_removes_rules_and_prior_agent_renders(self) -> None:
         self.run_main("--home", str(self.home), "--harness", "grok")
