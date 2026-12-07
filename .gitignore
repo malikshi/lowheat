@@ -1,6 +1,8 @@
-.env
-.commandcode/
 __pycache__/
 *.pyc
+*.pyo
 .pytest_cache/
 .coverage
+.env
+.commandcode/
+.claude/settings.local.json

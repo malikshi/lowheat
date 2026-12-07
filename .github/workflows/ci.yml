@@ -1,0 +1,28 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Check generated skill mirrors
+        run: python3 scripts/build.py --check
+      - name: Run test suite
+        run: python3 -m unittest discover -s tests -v
+      - name: Smoke test installer in temp home
+        run: |
+          TMP_HOME=$(mktemp -d)
+          python3 install.py --harness all --home "$TMP_HOME"
+          python3 install.py --harness all --home "$TMP_HOME" --check
+          python3 install.py --harness all --home "$TMP_HOME" --uninstall
