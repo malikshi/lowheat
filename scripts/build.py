@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -28,6 +29,8 @@ SKILL_REF_DIRS: tuple[str, ...] = (
 
 def _write_atomic(target: Path, data: bytes) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
+    if target.is_dir() and not target.is_symlink():
+        shutil.rmtree(target)
     fd, tmp_name = tempfile.mkstemp(dir=target.parent, prefix=".build-", suffix=".tmp")
     tmp_path = Path(tmp_name)
     try:
@@ -51,7 +54,10 @@ def sync_mirrors(repo_root: Path = REPO_ROOT, check: bool = False) -> list[str]:
             findings.append(f"missing source: {src_rel}")
             continue
         expected = src.read_bytes()
-        current = dst.read_bytes() if dst.is_file() else None
+        if dst.is_symlink() or not dst.is_file():
+            current = None
+        else:
+            current = dst.read_bytes()
         if current != expected:
             if check:
                 findings.append(f"drift: {dst_rel} != {src_rel}")
@@ -69,7 +75,10 @@ def sync_mirrors(repo_root: Path = REPO_ROOT, check: bool = False) -> list[str]:
                 if check:
                     findings.append(f"stray mirror: {rel}")
                 else:
-                    entry.unlink()
+                    if entry.is_dir() and not entry.is_symlink():
+                        shutil.rmtree(entry)
+                    else:
+                        entry.unlink()
                     findings.append(f"removed stray: {rel}")
 
     return findings

@@ -10,12 +10,13 @@ import os
 import shutil
 import sys
 import tempfile
+from pathlib import Path
+from typing import Literal
+
 try:
     import tomllib
 except ModuleNotFoundError:  # Python 3.10 fallback
     tomllib = None
-from pathlib import Path
-from typing import Literal
 
 REPO_ROOT = Path(__file__).resolve().parent
 CONTRACT_DIR = REPO_ROOT / "contract"
@@ -25,11 +26,27 @@ COMPANIONS: tuple[str, ...] = ("loop.md", "review.md")
 IGNORE_CACHE = frozenset({"__pycache__"})
 IGNORE_SUFFIXES = frozenset({".pyc", ".pyo"})
 
-LEGACY_SKILLS: tuple[str, ...] = ("agent-teams-contract", "session-continuity-contract", "delete-comment")
+SKILL_MIRRORS: dict[str, str] = {
+    ".agents/skills/agents-contract/references/contract.md": "contract/AGENTS.md",
+    ".agents/skills/agents-contract/references/loop.md": "contract/loop.md",
+    ".agents/skills/ship-check-contract/references/review.md": "contract/review.md",
+    ".agents/skills/ship-check-contract/references/builder.md": "contract/agents/builder.md",
+    ".agents/skills/ship-check-contract/references/reviewer.md": "contract/agents/reviewer.md",
+    ".agents/skills/ship-check-contract/references/auditor.md": "contract/agents/auditor.md",
+}
+
+LEGACY_SKILLS: tuple[str, ...] = (
+    "agent-teams-contract",
+    "session-continuity-contract",
+    "delete-comment",
+    "agent-teams",
+    "ship-check",
+    "session-continuity",
+)
 LEGACY_COMPANIONS: tuple[str, ...] = ("RTK.md", "semble.md", "codedna.md", "caveman.md", "ponytail.md")
 LEGACY_AGENTS: tuple[str, ...] = ("review-finder.md", "review-finder.toml")
 
-AgentFormat = Literal["none", "claude", "codex", "opencode", "grok"]
+AgentFormat = Literal["none", "claude", "commandcode", "codex", "opencode", "grok", "fx"]
 
 
 @dataclasses.dataclass(frozen=True)
@@ -42,6 +59,7 @@ class HarnessSpec:
     companions_subdir: str = ""
     project_companions_subdir: str = ""
     skill_subdir: str | None = "skills"
+    project_skill_dir: str | None = None
     central_skills: bool = False
     copy_mode: bool = False
     agent_subdir: str | None = None
@@ -54,8 +72,9 @@ HARNESSES: dict[str, HarnessSpec] = {
         name="claude",
         binaries=("claude",),
         user_dir=".claude",
-        user_memory=("AGENTS.md", "CLAUDE.md"),
+        user_memory=("CLAUDE.md",),
         project_memory=("AGENTS.md", "CLAUDE.md"),
+        project_skill_dir=".claude/skills",
         agent_subdir="agents",
         project_agent_dir=".claude/agents",
         agent_format="claude",
@@ -64,6 +83,8 @@ HARNESSES: dict[str, HarnessSpec] = {
         name="codex",
         binaries=("codex",),
         user_dir=".codex",
+        skill_subdir=None,
+        central_skills=True,
         agent_subdir="agents",
         project_agent_dir=".codex/agents",
         agent_format="codex",
@@ -82,9 +103,11 @@ HARNESSES: dict[str, HarnessSpec] = {
         name="commandcode",
         binaries=("cmd", "commandcode"),
         user_dir=".commandcode",
+        skill_subdir=None,
+        central_skills=True,
         agent_subdir="agents",
         project_agent_dir=".commandcode/agents",
-        agent_format="claude",
+        agent_format="commandcode",
     ),
     "grok": HarnessSpec(
         name="grok",
@@ -92,6 +115,8 @@ HARNESSES: dict[str, HarnessSpec] = {
         user_dir=".grok",
         companions_subdir="rules",
         project_companions_subdir=".grok/rules",
+        skill_subdir=None,
+        central_skills=True,
         agent_subdir="agents",
         project_agent_dir=".grok/agents",
         agent_format="grok",
@@ -101,6 +126,9 @@ HARNESSES: dict[str, HarnessSpec] = {
         binaries=("fx",),
         user_dir=".fx",
         copy_mode=True,
+        agent_subdir="agents",
+        project_agent_dir=".fx/agents",
+        agent_format="fx",
     ),
     "agy": HarnessSpec(
         name="agy",
@@ -125,6 +153,14 @@ class PlanItem:
     dst: Path
     src: Path | None = None
     content: bytes | None = None
+    prune_empty_parent: bool = False
+
+
+def _unquote(val: str) -> str:
+    val = val.strip()
+    if len(val) >= 2 and val[0] == val[-1] and val[0] in ("'", '"'):
+        return val[1:-1]
+    return val
 
 
 def parse_agent(path: Path) -> tuple[dict[str, str], str]:
@@ -143,7 +179,7 @@ def parse_agent(path: Path) -> tuple[dict[str, str], str]:
         k, sep, v = raw.partition(":")
         if not sep:
             raise ValueError(f"{path}: malformed frontmatter line {raw!r}")
-        meta[k.strip()] = v.strip().strip("\"'")
+        meta[k.strip()] = _unquote(v)
     body = "\n".join(lines[end + 1 :]).lstrip("\n").rstrip() + "\n"
     return meta, body
 
@@ -155,25 +191,57 @@ def _toml_multiline(text: str) -> str:
     return f'"""\n{escaped}"""'
 
 
-def render_agent(path: Path, fmt: AgentFormat) -> tuple[str, bytes]:
+def render_agent_files(path: Path, fmt: AgentFormat) -> list[tuple[str, bytes]]:
     meta, body = parse_agent(path)
     name = meta["name"]
     desc = meta["description"]
     readonly = meta.get("access") == "read-only"
 
     if fmt == "claude":
-        tools = "Read, Grep, Glob, Bash" if readonly else "Read, Write, Edit, Grep, Glob, Bash"
-        text = f"---\nname: {name}\ndescription: {json.dumps(desc)}\ntools: {tools}\n---\n\n{body}"
-        return f"{name}.md", text.encode("utf-8")
+        if readonly:
+            header = (
+                f"---\nname: {name}\ndescription: {json.dumps(desc)}\n"
+                "tools: Read, Grep, Glob, Bash\n"
+                "disallowedTools: Write, Edit, NotebookEdit\n---\n\n"
+            )
+        else:
+            header = (
+                f"---\nname: {name}\ndescription: {json.dumps(desc)}\n"
+                "tools: Read, Write, Edit, Grep, Glob, Bash\n---\n\n"
+            )
+        return [(f"{name}.md", (header + body).encode("utf-8"))]
+
+    if fmt == "commandcode":
+        if readonly:
+            header = (
+                f"---\nname: {name}\ndescription: {json.dumps(desc)}\n"
+                "tools: read_file, read_directory, grep, glob, shell_command\n"
+                "disallowedTools: edit_file, write_file\n---\n\n"
+            )
+        else:
+            header = (
+                f"---\nname: {name}\ndescription: {json.dumps(desc)}\n"
+                "tools: read_file, read_directory, edit_file, write_file, grep, glob, shell_command\n---\n\n"
+            )
+        return [(f"{name}.md", (header + body).encode("utf-8"))]
 
     if fmt == "opencode":
-        perm = (
-            "permission:\n  edit: deny\n  write: deny\n  bash: allow\n"
-            if readonly
-            else "permission:\n  edit: allow\n  write: allow\n  bash: allow\n"
-        )
-        text = f"---\ndescription: {json.dumps(desc)}\nmode: subagent\n{perm}---\n\n{body}"
-        return f"{name}.md", text.encode("utf-8")
+        # OpenCode 2 evaluates global rules before agent rules (last-match-wins).
+        # Never emit wildcard allow rules that would override a user's global safety denies.
+        if readonly:
+            perms = (
+                "permissions:\n"
+                "  - action: edit\n"
+                '    resource: "*"\n'
+                "    effect: deny\n"
+                "  - action: subagent\n"
+                '    resource: "*"\n'
+                "    effect: deny\n"
+            )
+        else:
+            perms = ""
+        text = f"---\ndescription: {json.dumps(desc)}\nmode: subagent\n{perms}---\n\n{body}"
+        return [(f"{name}.md", text.encode("utf-8"))]
 
     if fmt == "grok":
         if readonly:
@@ -184,7 +252,7 @@ def render_agent(path: Path, fmt: AgentFormat) -> tuple[str, bytes]:
             )
         else:
             header = f"---\nname: {name}\ndescription: {json.dumps(desc)}\n---\n\n"
-        return f"{name}.md", (header + body).encode("utf-8")
+        return [(f"{name}.md", (header + body).encode("utf-8"))]
 
     if fmt == "codex":
         sandbox = "read-only" if readonly else "workspace-write"
@@ -196,9 +264,50 @@ def render_agent(path: Path, fmt: AgentFormat) -> tuple[str, bytes]:
         )
         if tomllib is not None:
             tomllib.loads(text)
-        return f"{name}.toml", text.encode("utf-8")
+        return [(f"{name}.toml", text.encode("utf-8"))]
+
+    if fmt == "fx":
+        if readonly:
+            profile: dict[str, object] = {
+                "description": desc,
+                "tools": ["read_file", "grep_files", "glob_files", "shell", "read_tool_result"],
+                "mcp_servers": [],
+                "prompt": "append",
+            }
+        else:
+            profile = {
+                "description": desc,
+                "tools": [
+                    "read_file",
+                    "grep_files",
+                    "glob_files",
+                    "write_file",
+                    "edit_file",
+                    "shell",
+                    "read_tool_result",
+                    "skill",
+                ],
+                "prompt": "append",
+            }
+        profile_bytes = (json.dumps(profile, indent=2) + "\n").encode("utf-8")
+        return [
+            (f"{name}/profile.json", profile_bytes),
+            (f"{name}/prompt.md", body.encode("utf-8")),
+        ]
 
     raise ValueError(f"unsupported agent format: {fmt}")
+
+
+def _check_skill_mirrors(repo_root: Path = REPO_ROOT) -> list[str]:
+    drift: list[str] = []
+    for dst_rel, src_rel in sorted(SKILL_MIRRORS.items()):
+        src = repo_root / src_rel
+        dst = repo_root / dst_rel
+        if not src.is_file():
+            drift.append(f"missing source: {src_rel}")
+        elif dst.is_symlink() or not dst.is_file() or dst.read_bytes() != src.read_bytes():
+            drift.append(f"stale mirror: {dst_rel} != {src_rel}")
+    return drift
 
 
 def _tree_snapshot(root: Path) -> dict[str, bytes]:
@@ -230,7 +339,10 @@ def _assert_within_root(root: Path, dst: Path) -> None:
         if cur.is_symlink():
             raise ValueError(f"refusing symlinked parent inside project root: {cur}")
     if dst.parent.exists():
-        dst.parent.resolve().relative_to(resolved_root)
+        try:
+            dst.parent.resolve().relative_to(resolved_root)
+        except (ValueError, OSError, RuntimeError) as exc:
+            raise ValueError(f"target escapes project root: {dst}") from exc
 
 
 def _write_atomic(dst: Path, data: bytes) -> None:
@@ -277,7 +389,8 @@ def detect_harnesses(home: Path) -> list[str]:
     for name, spec in HARNESSES.items():
         if name == "agents":
             continue
-        if any(shutil.which(b) for b in spec.binaries) or (home / spec.user_dir).exists():
+        bins = tuple(b for b in spec.binaries if not (os.name == "nt" and b == "cmd"))
+        if any(shutil.which(b) for b in bins) or (home / spec.user_dir).exists():
             found.append(name)
     return found
 
@@ -337,8 +450,15 @@ def build_plan(specs: list[HarnessSpec], scope: str, home: Path, project_root: P
                     add(PlanItem(dir_kind, base / spec.skill_subdir / skill.name, src=skill))
             if spec.agent_subdir and spec.agent_format != "none":
                 for agent in agents:
-                    fname, data = render_agent(agent, spec.agent_format)
-                    add(PlanItem("rendered_file", base / spec.agent_subdir / fname, content=data))
+                    for rel_name, data in render_agent_files(agent, spec.agent_format):
+                        add(
+                            PlanItem(
+                                "rendered_file",
+                                base / spec.agent_subdir / rel_name,
+                                content=data,
+                                prune_empty_parent=(spec.agent_format == "fx"),
+                            )
+                        )
     else:
         assert project_root is not None
         for spec in specs:
@@ -352,10 +472,20 @@ def build_plan(specs: list[HarnessSpec], scope: str, home: Path, project_root: P
                 )
                 for comp in COMPANIONS:
                     add(PlanItem("copy_file", comp_base / comp, src=CONTRACT_DIR / comp))
+            if spec.project_skill_dir:
+                for skill in skills:
+                    add(PlanItem("copy_dir", project_root / spec.project_skill_dir / skill.name, src=skill))
             if spec.project_agent_dir and spec.agent_format != "none":
                 for agent in agents:
-                    fname, data = render_agent(agent, spec.agent_format)
-                    add(PlanItem("rendered_file", project_root / spec.project_agent_dir / fname, content=data))
+                    for rel_name, data in render_agent_files(agent, spec.agent_format):
+                        add(
+                            PlanItem(
+                                "rendered_file",
+                                project_root / spec.project_agent_dir / rel_name,
+                                content=data,
+                                prune_empty_parent=(spec.agent_format == "fx"),
+                            )
+                        )
         for skill in skills:
             add(PlanItem("copy_dir", project_root / ".agents" / "skills" / skill.name, src=skill))
 
@@ -370,7 +500,7 @@ def _is_repo_symlink(path: Path, repo_root: Path) -> bool:
         resolved = target if target.is_absolute() else (path.parent / target)
         resolved.resolve(strict=False).relative_to(repo_root.resolve())
         return True
-    except ValueError:
+    except (ValueError, RuntimeError, OSError):
         return False
 
 
@@ -459,23 +589,45 @@ def _apply_item(item: PlanItem) -> None:
         _copy_tree_atomic(item.src, dst)
 
 
-def prune_legacy(specs: list[HarnessSpec], home: Path, dry_run: bool, repo_root: Path) -> int:
+def prune_legacy(
+    specs: list[HarnessSpec],
+    home: Path,
+    dry_run: bool,
+    force: bool,
+    repo_root: Path,
+) -> int:
     removed = 0
     candidates: list[Path] = []
     for spec in specs:
         base = home / spec.user_dir
         comp_base = base / spec.companions_subdir if spec.companions_subdir else base
         candidates.extend(comp_base / c for c in LEGACY_COMPANIONS)
-        if spec.skill_subdir:
-            candidates.extend(base / spec.skill_subdir / s for s in LEGACY_SKILLS)
+        for sdir in (spec.skill_subdir, "skills"):
+            if sdir:
+                candidates.extend(base / sdir / s for s in LEGACY_SKILLS)
+                if spec.central_skills:
+                    candidates.extend(base / sdir / s.name for s in _skills())
         if spec.agent_subdir:
             candidates.extend(base / spec.agent_subdir / a for a in LEGACY_AGENTS)
+        if spec.name == "claude":
+            candidates.append(base / "AGENTS.md")
 
     for path in dict.fromkeys(candidates):
         if _is_repo_symlink(path, repo_root):
             print(f"{'would prune' if dry_run else 'pruned'}: {path}")
             if not dry_run:
                 path.unlink()
+            removed += 1
+        elif path.exists() and not path.is_symlink():
+            if not force:
+                print(f"skipped legacy (non-symlink; pass --force to prune): {path}")
+                continue
+            print(f"{'would prune' if dry_run else 'pruned'}: {path}")
+            if not dry_run:
+                if path.is_dir():
+                    shutil.rmtree(path)
+                else:
+                    path.unlink()
             removed += 1
     return removed
 
@@ -487,10 +639,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--home", type=Path, default=Path.home())
     parser.add_argument("--root", type=Path, default=None, help="Target repo for --scope project.")
     parser.add_argument("--dry-run", action="store_true")
-    parser.add_argument("--check", action="store_true", help="Exit 1 if any target is missing or drifted.")
-    parser.add_argument("--force", action="store_true", help="Overwrite foreign files/dirs.")
+    parser.add_argument("--check", action="store_true", help="Exit 1 if any mirror or target is missing/drifted.")
+    parser.add_argument("--force", action="store_true", help="Overwrite foreign files/dirs (and prune non-symlink legacy files).")
     parser.add_argument("--uninstall", action="store_true")
-    parser.add_argument("--prune-legacy", action="store_true", help="Remove owned v1 symlinks in user scope.")
+    parser.add_argument("--prune-legacy", action="store_true", help="Remove v1 artifacts in user scope.")
     parser.add_argument("--list-harnesses", action="store_true")
     parser.add_argument("--detect", action="store_true")
     args = parser.parse_args(argv)
@@ -511,6 +663,9 @@ def main(argv: list[str] | None = None) -> int:
             print("error: --scope project requires --root PATH", file=sys.stderr)
             return 2
         project_root = args.root.expanduser().resolve()
+        if not project_root.is_dir():
+            print(f"error: project root does not exist: {project_root}", file=sys.stderr)
+            return 1
         if project_root == REPO_ROOT.resolve():
             print("error: refusing --scope project inside the lowheat checkout itself", file=sys.stderr)
             return 1
@@ -549,18 +704,29 @@ def main(argv: list[str] | None = None) -> int:
                     item.dst.unlink()
                 elif item.dst.is_dir():
                     shutil.rmtree(item.dst)
+                if item.prune_empty_parent:
+                    parent = item.dst.parent
+                    if parent.is_dir() and not any(parent.iterdir()):
+                        parent.rmdir()
         return 0
 
+    mirror_drift = _check_skill_mirrors(REPO_ROOT)
     statuses = [(item, _status(item, REPO_ROOT)) for item in plan]
     conflicts = [item.dst for item, st in statuses if st == "conflict"]
 
     if args.check:
-        drift = [f"{st}: {item.dst}" for item, st in statuses if st != "unchanged"]
+        drift = [*mirror_drift, *(f"{st}: {item.dst}" for item, st in statuses if st != "unchanged")]
         for line in drift:
             print(line)
         if not drift:
             print("all selected paths match")
         return 1 if drift else 0
+
+    if mirror_drift:
+        for line in mirror_drift:
+            print(f"error: {line}", file=sys.stderr)
+        print("run `python3 scripts/build.py` before installing", file=sys.stderr)
+        return 1
 
     if conflicts and not args.force:
         for path in conflicts:
@@ -577,7 +743,7 @@ def main(argv: list[str] | None = None) -> int:
             _apply_item(item)
 
     if args.prune_legacy and args.scope == "user":
-        prune_legacy(specs, home, args.dry_run, REPO_ROOT)
+        prune_legacy(specs, home, args.dry_run, args.force, REPO_ROOT)
     return 0
 
 

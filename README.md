@@ -5,7 +5,7 @@ A lean, zero-hook operating contract, skill pair, and read-only review setup for
 ## Design Principles
 
 - **Small always-loaded core:** `contract/AGENTS.md` stays under 6 KB (~1,500 tokens) so models follow it reliably and never hit per-file truncation caps.
-- **Single source of truth:** Edit only `contract/` and `.agents/skills/*/SKILL.md`. `scripts/build.py` generates all skill reference mirrors and verifies parity in CI.
+- **Single source of truth:** Edit only `contract/` and `.agents/skills/*/SKILL.md`. `scripts/build.py` generates all skill reference mirrors, and both `install.py` and CI enforce mirror parity.
 - **Zero runtime hooks:** No `PreToolUse` shell wrappers, no latency tax, and no permission-bypass surface.
 - **Evidence-based engineering:** Smallest complete diffs, verified test outputs, explicit approval gates, and independent read-only review for high-risk work.
 
@@ -39,13 +39,13 @@ Common operations:
 python3 install.py --detect
 python3 install.py --harness auto --dry-run
 
-# Verify installed surfaces match this checkout (read-only)
+# Verify skill mirrors and installed surfaces match this checkout (read-only)
 python3 install.py --harness auto --check
 
-# Upgrade from lowheat v1 and prune old owned symlinks
+# Upgrade from lowheat v1 and prune old artifacts (--force also removes legacy copies/renders)
 python3 install.py --harness auto --force --prune-legacy
 
-# Portable project-scope install (copies files; no absolute symlinks)
+# Portable project-scope install (copies files into an existing repo; no absolute symlinks)
 python3 install.py --harness claude,codex --scope project --root /path/to/repo
 
 # Remove owned installs cleanly
@@ -69,6 +69,8 @@ python3 scripts/build.py
 python3 scripts/build.py --check
 python3 -m unittest discover -s tests -v
 ```
+
+Verify live CLI discovery after installing: `opencode debug agents`, `grok inspect`, `/agents` in Claude Code / Command Code, `/subagents` in Codex, and `/skills` in `fx`.
 
 ## License
 

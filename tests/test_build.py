@@ -20,7 +20,7 @@ class BuildMirrorsTest(unittest.TestCase):
             (tmp / ".agents/skills" / skill / "references").mkdir(parents=True)
         return tmp
 
-    def test_sync_check_drift_and_stray_cleanup(self) -> None:
+    def test_sync_check_drift_symlink_and_stray_dir_cleanup(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             root = self._stage_repo(Path(raw))
 
@@ -29,16 +29,25 @@ class BuildMirrorsTest(unittest.TestCase):
             self.assertEqual(len(synced), len(build.MIRRORS))
             self.assertEqual(build.sync_mirrors(root, check=True), [])
 
+            # Symlinked mirror must be flagged as drift and replaced with a regular file.
             mirror = root / ".agents/skills/agents-contract/references/contract.md"
-            mirror.write_text("stale\n", encoding="utf-8")
-            stray = root / ".agents/skills/agents-contract/references/RTK.md"
-            stray.write_text("obsolete\n", encoding="utf-8")
+            mirror.unlink()
+            mirror.symlink_to(root / "contract/AGENTS.md")
+
+            # Stray file and stray subdirectory must both be caught and cleaned up.
+            stray_file = root / ".agents/skills/agents-contract/references/RTK.md"
+            stray_file.write_text("obsolete\n", encoding="utf-8")
+            stray_dir = root / ".agents/skills/agents-contract/references/old_dir"
+            stray_dir.mkdir()
+            (stray_dir / "nested.md").write_text("nested\n", encoding="utf-8")
 
             drift = build.sync_mirrors(root, check=True)
-            self.assertEqual(len(drift), 2)
+            self.assertEqual(len(drift), 3)
 
             build.sync_mirrors(root, check=False)
-            self.assertFalse(stray.exists())
+            self.assertTrue(mirror.is_file() and not mirror.is_symlink())
+            self.assertFalse(stray_file.exists())
+            self.assertFalse(stray_dir.exists())
             self.assertEqual(build.sync_mirrors(root, check=True), [])
 
 

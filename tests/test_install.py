@@ -1,16 +1,18 @@
-"""Tests for the lean v2 Tier-1 installer."""
+"""Tests for the lean v2 Tier-1 installer verified against Dec 2026 harness docs."""
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 import tempfile
+import unittest
+from pathlib import Path
+
 try:
     import tomllib
 except ModuleNotFoundError:
     tomllib = None
-import unittest
-from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT))
@@ -24,26 +26,62 @@ class InstallerTest(unittest.TestCase):
             self.assertEqual(install.main(["--harness", "all", "--home", str(home)]), 0)
             self.assertEqual(install.main(["--harness", "all", "--home", str(home), "--check"]), 0)
 
+            # Claude Code: ~/.claude/CLAUDE.md + disallowedTools on read-only agents
             self.assertTrue((home / ".claude/CLAUDE.md").is_symlink())
+            self.assertFalse((home / ".claude/AGENTS.md").exists())
+            claude_rev = (home / ".claude/agents/reviewer.md").read_text(encoding="utf-8")
+            self.assertIn("tools: Read, Grep, Glob, Bash", claude_rev)
+            self.assertIn("disallowedTools: Write, Edit, NotebookEdit", claude_rev)
+
+            # Command Code: snake_case tools + disallowedTools + central ~/.agents/skills
+            cc_rev = (home / ".commandcode/agents/reviewer.md").read_text(encoding="utf-8")
+            self.assertIn("tools: read_file, read_directory, grep, glob, shell_command", cc_rev)
+            self.assertIn("disallowedTools: edit_file, write_file", cc_rev)
+            cc_bld = (home / ".commandcode/agents/builder.md").read_text(encoding="utf-8")
+            self.assertIn("edit_file, write_file", cc_bld)
+            self.assertFalse((home / ".commandcode/skills").exists())
+
+            # Shared skills deduplicated into ~/.agents/skills for codex, opencode, commandcode, grok
+            self.assertTrue((home / ".agents/skills/agents-contract").is_symlink())
+            self.assertFalse((home / ".codex/skills").exists())
+            self.assertFalse((home / ".grok/skills").exists())
+
+            # agy & grok companions
             self.assertTrue((home / ".gemini/config/GEMINI.md").is_symlink())
             self.assertTrue((home / ".grok/rules/review.md").is_symlink())
-            self.assertTrue((home / ".agents/skills/agents-contract").is_symlink())
 
+            # fx: copy mode (no symlinks) + bytecode-cache skip + hardened agent profiles
             fx_agents = home / ".fx/AGENTS.md"
             fx_skill = home / ".fx/skills/agents-contract"
             self.assertTrue(fx_agents.is_file() and not fx_agents.is_symlink())
             self.assertTrue(fx_skill.is_dir() and not fx_skill.is_symlink())
+
+            fx_rev_profile = json.loads((home / ".fx/agents/reviewer/profile.json").read_text(encoding="utf-8"))
+            self.assertEqual(fx_rev_profile["prompt"], "append")
+            self.assertEqual(fx_rev_profile["mcp_servers"], [])
+            self.assertIn("read_file", fx_rev_profile["tools"])
+            self.assertNotIn("write_file", fx_rev_profile["tools"])
+            self.assertNotIn("edit_file", fx_rev_profile["tools"])
+            self.assertTrue((home / ".fx/agents/reviewer/prompt.md").is_file())
+
+            fx_bld_profile = json.loads((home / ".fx/agents/builder/profile.json").read_text(encoding="utf-8"))
+            self.assertIn("write_file", fx_bld_profile["tools"])
+            self.assertIn("edit_file", fx_bld_profile["tools"])
+            self.assertIn("skill", fx_bld_profile["tools"])
+            self.assertNotIn("mcp_servers", fx_bld_profile)
 
             pycache = fx_skill / "__pycache__"
             pycache.mkdir()
             (pycache / "junk.pyc").write_bytes(b"\x00\xff")
             self.assertEqual(install.main(["--harness", "fx", "--home", str(home), "--check"]), 0)
 
+            # Grok read-only agents
             grok_rev = (home / ".grok/agents/reviewer.md").read_text(encoding="utf-8")
             self.assertIn("readonly: true", grok_rev)
             self.assertIn("disallowedTools:", grok_rev)
             self.assertIn("write_file", grok_rev)
 
+            # Codex TOML agents
             for name, expected_sandbox in (
                 ("reviewer", "read-only"),
                 ("auditor", "read-only"),
@@ -59,19 +97,126 @@ class InstallerTest(unittest.TestCase):
                     self.assertIn(f'sandbox_mode = "{expected_sandbox}"', raw_toml)
                     self.assertIn("developer_instructions = ", raw_toml)
 
+            # Uninstall cleans up everything including fx profile dirs, while keeping harness root dirs intact
             self.assertEqual(install.main(["--harness", "all", "--home", str(home), "--uninstall"]), 0)
-            self.assertFalse((home / ".claude/AGENTS.md").exists())
+            self.assertFalse((home / ".claude/CLAUDE.md").exists())
+            self.assertTrue((home / ".claude").is_dir())
             self.assertFalse(fx_agents.exists())
+            self.assertFalse((home / ".fx/agents/reviewer").exists())
+            self.assertTrue((home / ".fx/agents").is_dir())
             self.assertFalse((home / ".codex/agents/reviewer.toml").exists())
 
-    def test_opencode_populates_central_agents_skills(self) -> None:
+    def test_opencode2_permissions_never_override_global_safety_rules(self) -> None:
+        for harness in ("codex", "opencode", "commandcode", "grok"):
+            with self.subTest(harness=harness), tempfile.TemporaryDirectory() as raw:
+                home = Path(raw)
+                self.assertEqual(install.main(["--harness", harness, "--home", str(home)]), 0)
+                self.assertTrue((home / ".agents/skills/agents-contract").is_symlink())
+                if harness == "opencode":
+                    rev = (home / ".config/opencode/agents/reviewer.md").read_text(encoding="utf-8")
+                    self.assertNotIn("name:", rev)
+                    self.assertNotIn("\npermission:\n", rev)
+                    self.assertNotIn("effect: allow", rev)
+                    self.assertNotIn("action: bash", rev)
+                    self.assertNotIn("action: task", rev)
+                    self.assertIn("mode: subagent", rev)
+                    self.assertIn("  - action: edit\n    resource: \"*\"\n    effect: deny\n", rev)
+                    self.assertIn("  - action: subagent\n    resource: \"*\"\n    effect: deny\n", rev)
+
+                    bld = (home / ".config/opencode/agents/builder.md").read_text(encoding="utf-8")
+                    self.assertNotIn("name:", bld)
+                    self.assertNotIn("permissions:", bld)
+                    self.assertNotIn("effect: allow", bld)
+                    self.assertIn("mode: subagent", bld)
+
+    def test_project_uninstall_never_deletes_project_root(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            proj = Path(raw) / "proj"
+            proj.mkdir()
+            self.assertEqual(
+                install.main(["--harness", "agy", "--scope", "project", "--root", str(proj)]),
+                0,
+            )
+            self.assertEqual(
+                install.main(["--harness", "agy", "--scope", "project", "--root", str(proj), "--uninstall"]),
+                0,
+            )
+            self.assertTrue(proj.is_dir())
+            self.assertFalse((proj / "AGENTS.md").exists())
+
+    def test_missing_project_root_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            missing = Path(raw) / "does-not-exist"
+            rc = install.main(["--harness", "claude", "--scope", "project", "--root", str(missing)])
+            self.assertEqual(rc, 1)
+            self.assertFalse(missing.exists())
+
+    def test_prune_legacy_handles_symlinks_and_non_symlink_artifacts(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             home = Path(raw)
-            self.assertEqual(install.main(["--harness", "opencode", "--home", str(home)]), 0)
-            self.assertTrue((home / ".agents/skills/agents-contract").is_symlink())
-            opencode_rev = (home / ".config/opencode/agents/reviewer.md").read_text(encoding="utf-8")
-            self.assertIn("mode: subagent", opencode_rev)
-            self.assertIn("write: deny", opencode_rev)
+            # Symlinked legacy companion + pre-rename skill
+            (home / ".claude/skills").mkdir(parents=True)
+            old_link = home / ".claude/RTK.md"
+            old_link.symlink_to(REPO_ROOT / "contract/RTK.md")
+            old_skill = home / ".claude/skills/agent-teams"
+            old_skill.symlink_to(REPO_ROOT / ".agents/skills/agent-teams")
+
+            # Non-symlink legacy rendered agent + fx copy
+            (home / ".codex/agents").mkdir(parents=True)
+            old_rf = home / ".codex/agents/review-finder.toml"
+            old_rf.write_text("name = \"review-finder\"\n", encoding="utf-8")
+            (home / ".fx/skills/agent-teams-contract").mkdir(parents=True)
+            (home / ".fx/skills/agent-teams-contract/SKILL.md").write_text("old\n", encoding="utf-8")
+
+            # Without --force: prunes owned symlinks, skips non-symlink legacy artifacts safely
+            self.assertEqual(
+                install.main(["--harness", "claude,codex,fx", "--home", str(home), "--prune-legacy"]),
+                0,
+            )
+            self.assertFalse(os.path.lexists(old_link))
+            self.assertFalse(os.path.lexists(old_skill))
+            self.assertTrue(old_rf.exists())
+            self.assertTrue((home / ".fx/skills/agent-teams-contract").exists())
+
+            # With --force: prunes non-symlink legacy artifacts too
+            self.assertEqual(
+                install.main(
+                    ["--harness", "claude,codex,fx", "--home", str(home), "--prune-legacy", "--force"]
+                ),
+                0,
+            )
+            self.assertFalse(old_rf.exists())
+            self.assertFalse((home / ".fx/skills/agent-teams-contract").exists())
+
+    def test_symlink_loop_is_conflict_not_crash(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            home = Path(raw)
+            (home / ".claude").mkdir()
+            loop_a = home / ".claude/CLAUDE.md"
+            loop_b = home / ".claude/loop_b"
+            loop_a.symlink_to(loop_b)
+            loop_b.symlink_to(loop_a)
+
+            self.assertEqual(install.main(["--harness", "claude", "--home", str(home)]), 1)
+            self.assertEqual(install.main(["--harness", "claude", "--home", str(home), "--force"]), 0)
+            self.assertTrue((home / ".claude/CLAUDE.md").is_symlink())
+
+    def test_unquote_preserves_trailing_apostrophe(self) -> None:
+        self.assertEqual(install._unquote("Check users' input'"), "Check users' input'")
+        self.assertEqual(install._unquote('"quoted text"'), "quoted text")
+        self.assertEqual(install._unquote("'single quoted'"), "single quoted")
+
+    def test_claude_project_scope_copies_claude_skills_and_memory(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            proj = Path(raw) / "proj"
+            proj.mkdir()
+            self.assertEqual(
+                install.main(["--harness", "claude", "--scope", "project", "--root", str(proj)]),
+                0,
+            )
+            self.assertTrue((proj / "CLAUDE.md").is_file())
+            self.assertTrue((proj / ".claude/skills/agents-contract/SKILL.md").is_file())
+            self.assertTrue((proj / ".agents/skills/agents-contract/SKILL.md").is_file())
 
     def test_agy_project_scope_omits_gemini_duplicate(self) -> None:
         with tempfile.TemporaryDirectory() as raw:

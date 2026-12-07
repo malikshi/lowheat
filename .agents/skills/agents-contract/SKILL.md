@@ -3,7 +3,7 @@ name: agents-contract
 description: Use for software engineering tasks, bug fixes, refactors, verification discipline, parallel builder fan-out, or session handover.
 license: MIT
 metadata:
-  version: "2.0.0"
+  version: "2.0.4"
 ---
 
 # Agents Contract

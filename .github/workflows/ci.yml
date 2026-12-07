@@ -20,9 +20,13 @@ jobs:
         run: python3 scripts/build.py --check
       - name: Run test suite
         run: python3 -m unittest discover -s tests -v
-      - name: Smoke test installer in temp home
+      - name: Smoke test installer (user and project scopes)
         run: |
           TMP_HOME=$(mktemp -d)
+          TMP_PROJ=$(mktemp -d)
           python3 install.py --harness all --home "$TMP_HOME"
           python3 install.py --harness all --home "$TMP_HOME" --check
           python3 install.py --harness all --home "$TMP_HOME" --uninstall
+          python3 install.py --harness all --scope project --root "$TMP_PROJ"
+          python3 install.py --harness all --scope project --root "$TMP_PROJ" --check
+          python3 install.py --harness all --scope project --root "$TMP_PROJ" --uninstall

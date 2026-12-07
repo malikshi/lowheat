@@ -9,7 +9,9 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
+sys.path.insert(0, str(REPO_ROOT))
 import build  # noqa: E402
+import install  # noqa: E402
 
 BYTE_BUDGETS: dict[str, int] = {
     "contract/AGENTS.md": 6000,
@@ -25,6 +27,14 @@ BYTE_BUDGETS: dict[str, int] = {
 }
 
 REF_RE = re.compile(r"`(references/[A-Za-z0-9._/-]+)`")
+VERSION_RE = re.compile(r'^version\s*=\s*"([^"]+)"', re.MULTILINE)
+
+
+def _unquote(val: str) -> str:
+    val = val.strip()
+    if len(val) >= 2 and val[0] == val[-1] and val[0] in ("'", '"'):
+        return val[1:-1]
+    return val
 
 
 def parse_frontmatter(text: str) -> dict[str, object]:
@@ -50,7 +60,7 @@ def parse_frontmatter(text: str) -> dict[str, object]:
                 raise ValueError(f"invalid nested line: {raw!r}")
             cast_dict = data[nested_key]
             assert isinstance(cast_dict, dict)
-            cast_dict[k.strip()] = v.strip().strip("\"'")
+            cast_dict[k.strip()] = _unquote(v)
             continue
         k, sep, v = raw.partition(":")
         if not sep:
@@ -61,7 +71,7 @@ def parse_frontmatter(text: str) -> dict[str, object]:
             data[key] = {}
             nested_key = key
         else:
-            data[key] = val.strip("\"'")
+            data[key] = _unquote(val)
             nested_key = None
     return data
 
@@ -80,7 +90,12 @@ class ContractInvariantsTest(unittest.TestCase):
         bad = [line for line in text.splitlines() if line.strip().startswith("@")]
         self.assertEqual(bad, [], f"eager @-imports forbidden in AGENTS.md: {bad}")
 
-    def test_skill_frontmatter_and_references(self) -> None:
+    def test_skill_frontmatter_version_and_references(self) -> None:
+        pyproj = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
+        m = VERSION_RE.search(pyproj)
+        assert m is not None
+        pkg_version = m.group(1)
+
         skills_dir = REPO_ROOT / ".agents/skills"
         skill_dirs = sorted(p for p in skills_dir.iterdir() if p.is_dir())
         self.assertEqual([p.name for p in skill_dirs], ["agents-contract", "ship-check-contract"])
@@ -91,10 +106,14 @@ class ContractInvariantsTest(unittest.TestCase):
             fm = parse_frontmatter(text)
             self.assertEqual(fm.get("name"), sdir.name)
             self.assertTrue(fm.get("description"))
+            meta = fm.get("metadata")
+            self.assertIsInstance(meta, dict)
+            assert isinstance(meta, dict)
+            self.assertEqual(meta.get("version"), pkg_version)
             for match in REF_RE.findall(text):
                 self.assertTrue((sdir / match).is_file(), f"broken ref {match} in {sdir.name}")
 
-    def test_agent_frontmatter(self) -> None:
+    def test_agent_frontmatter_and_companion_parity(self) -> None:
         agents_dir = REPO_ROOT / "contract/agents"
         agent_files = sorted(agents_dir.glob("*.md"))
         self.assertEqual([p.stem for p in agent_files], ["auditor", "builder", "reviewer"])
@@ -105,9 +124,15 @@ class ContractInvariantsTest(unittest.TestCase):
             self.assertTrue(fm.get("description"))
             self.assertIn(fm.get("access"), {"read-only", "workspace-write"})
 
+        disk_companions = tuple(
+            sorted(p.name for p in (REPO_ROOT / "contract").glob("*.md") if p.name != "AGENTS.md")
+        )
+        self.assertEqual(disk_companions, install.COMPANIONS)
+
     def test_mirrors_in_sync(self) -> None:
         findings = build.sync_mirrors(repo_root=REPO_ROOT, check=True)
         self.assertEqual(findings, [], f"run `python3 scripts/build.py`: {findings}")
+        self.assertEqual(install.SKILL_MIRRORS, build.MIRRORS)
 
 
 if __name__ == "__main__":

@@ -12,12 +12,16 @@ Load this file for independent reviews, security audits, or pre-ship checks.
 Never review an empty `HEAD..HEAD` range. Compute the review target explicitly:
 
 ```bash
-BASE=$(git merge-base origin/main HEAD 2>/dev/null \
+DEFAULT_REF=$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null || true)
+BASE=$(git merge-base "${DEFAULT_REF:-origin/main}" HEAD 2>/dev/null \
+  || git merge-base origin/main HEAD 2>/dev/null \
   || git merge-base main HEAD 2>/dev/null \
+  || git merge-base origin/master HEAD 2>/dev/null \
+  || git merge-base master HEAD 2>/dev/null \
   || echo 4b825dc642cb6eb9a060e54bf8d69288fbee4904)
 ```
 
-Include both committed branch changes (`git diff "$BASE"..HEAD`) and any uncommitted working-tree changes (`git diff` + untracked files) relevant to the task.
+When `git rev-parse --verify HEAD >/dev/null 2>&1` succeeds, inspect committed branch changes (`git diff "$BASE"..HEAD`); always include staged (`git diff --cached`), unstaged (`git diff`), and untracked files relevant to the task.
 
 ## 3. Reviewer Brief
 
@@ -53,4 +57,4 @@ Do not report speculative or stylistic nits as defects. Every finding must inclu
 
 - **Round cap:** Maximum **2 review-and-fix rounds** (3 max for security-critical work). Re-verify tests after every fix round. If blocking items remain at the cap, stop and escalate to the user with residual risks.
 - **Multi-model panel (optional):** Use only when requested or on high-stakes releases. Dispatch the same brief to independent models from the harness catalog without hardcoding private providers or endpoints. Evaluate every finding on evidence—never dismiss a valid, reproducible defect by majority vote.
-- **Read-only honesty:** Only sandboxed harnesses (e.g., Codex `sandbox_mode = "read-only"`) hard-block filesystem writes from shell commands. Where shell access is kept for `git diff`/`git log`, read-only behavior is enforced by tool restrictions and strict reviewer discipline—never modify files during review.
+- **Read-only honesty:** Harnesses restrict file-edit tools on read-only subagents, but shell access (kept for `git diff`/`git log`) is not universally sandboxed—and on Codex, subagents inherit the parent session's live sandbox and approval controls. Treat read-only enforcement as tool restrictions plus strict reviewer discipline, and never modify files during review.

@@ -3,7 +3,7 @@ name: ship-check-contract
 description: Use for independent code review, security audits, PR/merge readiness checks, or pre-release ship gates.
 license: MIT
 metadata:
-  version: "2.0.0"
+  version: "2.0.4"
 ---
 
 # Ship Check Contract
