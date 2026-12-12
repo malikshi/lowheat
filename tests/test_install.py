@@ -35,12 +35,12 @@ class InstallerTest(unittest.TestCase):
                 self.assertEqual(install.main(["--harness", "claude", "--home", str(home)]), 0)
                 self.assertEqual(install.main(["--harness", "claude", "--home", str(home), "--check"]), 0)
 
-            installed = home / ".claude/CLAUDE.md"
-            self.assertTrue(installed.is_file() and not installed.is_symlink())
-            self.assertEqual(installed.read_bytes(), (REPO_ROOT / "contract/AGENTS.md").read_bytes())
-            self.assertFalse((home / ".claude/skills/agents-contract").is_symlink())
-            self.assertEqual(install.main(["--harness", "claude", "--home", str(home), "--uninstall"]), 0)
-            self.assertFalse(installed.exists())
+                installed = home / ".claude/CLAUDE.md"
+                self.assertTrue(installed.is_file() and not installed.is_symlink())
+                self.assertEqual(installed.read_bytes(), (REPO_ROOT / "contract/AGENTS.md").read_bytes())
+                self.assertFalse((home / ".claude/skills/agents-contract").is_symlink())
+                self.assertEqual(install.main(["--harness", "claude", "--home", str(home), "--uninstall"]), 0)
+                self.assertFalse(installed.exists())
 
     @requires_symlinks
     def test_all_harnesses_user_install_check_and_uninstall(self) -> None:
