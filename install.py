@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
+import functools
 import json
 import os
 import shutil
@@ -384,6 +385,20 @@ def _agents() -> list[Path]:
     return sorted(AGENTS_SRC_DIR.glob("*.md"))
 
 
+@functools.lru_cache(maxsize=1)
+def symlinks_supported() -> bool:
+    """Probe once: some Windows setups deny symlink creation without privilege."""
+    with tempfile.TemporaryDirectory() as tmp:
+        target = Path(tmp) / "target"
+        link = Path(tmp) / "link"
+        target.write_text("probe", encoding="utf-8")
+        try:
+            link.symlink_to(target)
+        except (OSError, NotImplementedError):
+            return False
+        return link.is_symlink()
+
+
 def detect_harnesses(home: Path) -> list[str]:
     found: list[str] = []
     for name, spec in HARNESSES.items():
@@ -436,8 +451,12 @@ def build_plan(specs: list[HarnessSpec], scope: str, home: Path, project_root: P
     if scope == "user":
         for spec in specs:
             base = home / spec.user_dir
-            file_kind: Literal["copy_file", "symlink_file"] = "copy_file" if spec.copy_mode else "symlink_file"
-            dir_kind: Literal["copy_dir", "symlink_dir"] = "copy_dir" if spec.copy_mode else "symlink_dir"
+            file_kind: Literal["copy_file", "symlink_file"] = (
+                "copy_file" if spec.copy_mode or not symlinks_supported() else "symlink_file"
+            )
+            dir_kind: Literal["copy_dir", "symlink_dir"] = (
+                "copy_dir" if spec.copy_mode or not symlinks_supported() else "symlink_dir"
+            )
 
             for mem in spec.user_memory:
                 add(PlanItem(file_kind, base / mem, src=CONTRACT_DIR / "AGENTS.md"))
@@ -517,13 +536,22 @@ def _status(item: PlanItem, repo_root: Path) -> Literal["unchanged", "install", 
                 return "unchanged"
             if _is_repo_symlink(dst, repo_root):
                 return "update"
-        return "conflict"
+            return "conflict"
+        same = (
+            dst.is_file()
+            and dst.read_bytes() == item.src.read_bytes()
+            if item.kind == "symlink_file"
+            else dst.is_dir() and _trees_equal(item.src, dst)
+        )
+        return "update" if same else "conflict"
 
     if item.kind == "copy_file":
         assert item.src is not None
         if not exists:
             return "install"
-        if dst.is_symlink() or not dst.is_file():
+        if dst.is_symlink():
+            return "update" if _is_repo_symlink(dst, repo_root) else "conflict"
+        if not dst.is_file():
             return "conflict"
         return "unchanged" if dst.read_bytes() == item.src.read_bytes() else "conflict"
 
@@ -539,7 +567,9 @@ def _status(item: PlanItem, repo_root: Path) -> Literal["unchanged", "install", 
         assert item.src is not None
         if not exists:
             return "install"
-        if dst.is_symlink() or not dst.is_dir():
+        if dst.is_symlink():
+            return "update" if _is_repo_symlink(dst, repo_root) else "conflict"
+        if not dst.is_dir():
             return "conflict"
         return "unchanged" if _trees_equal(item.src, dst) else "conflict"
 
@@ -552,6 +582,8 @@ def _is_owned_for_uninstall(item: PlanItem, repo_root: Path) -> bool:
         return False
     if item.kind in ("symlink_file", "symlink_dir"):
         return _is_repo_symlink(dst, repo_root)
+    if _is_repo_symlink(dst, repo_root):
+        return True
     if item.kind == "copy_file":
         assert item.src is not None
         return not dst.is_symlink() and dst.is_file() and dst.read_bytes() == item.src.read_bytes()
@@ -681,6 +713,10 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     plan = build_plan(specs, args.scope, home, project_root)
+    if args.scope == "user" and not args.uninstall and not symlinks_supported() and any(
+        not spec.copy_mode for spec in specs
+    ):
+        print("note: symlink creation is not permitted here; installing copies (re-run install after updating lowheat)")
     if project_root is not None:
         for item in plan:
             try:
