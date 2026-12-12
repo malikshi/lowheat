@@ -536,13 +536,22 @@ def _status(item: PlanItem, repo_root: Path) -> Literal["unchanged", "install", 
                 return "unchanged"
             if _is_repo_symlink(dst, repo_root):
                 return "update"
-        return "conflict"
+            return "conflict"
+        same = (
+            dst.is_file()
+            and dst.read_bytes() == item.src.read_bytes()
+            if item.kind == "symlink_file"
+            else dst.is_dir() and _trees_equal(item.src, dst)
+        )
+        return "update" if same else "conflict"
 
     if item.kind == "copy_file":
         assert item.src is not None
         if not exists:
             return "install"
-        if dst.is_symlink() or not dst.is_file():
+        if dst.is_symlink():
+            return "update" if _is_repo_symlink(dst, repo_root) else "conflict"
+        if not dst.is_file():
             return "conflict"
         return "unchanged" if dst.read_bytes() == item.src.read_bytes() else "conflict"
 
@@ -558,7 +567,9 @@ def _status(item: PlanItem, repo_root: Path) -> Literal["unchanged", "install", 
         assert item.src is not None
         if not exists:
             return "install"
-        if dst.is_symlink() or not dst.is_dir():
+        if dst.is_symlink():
+            return "update" if _is_repo_symlink(dst, repo_root) else "conflict"
+        if not dst.is_dir():
             return "conflict"
         return "unchanged" if _trees_equal(item.src, dst) else "conflict"
 
@@ -571,6 +582,8 @@ def _is_owned_for_uninstall(item: PlanItem, repo_root: Path) -> bool:
         return False
     if item.kind in ("symlink_file", "symlink_dir"):
         return _is_repo_symlink(dst, repo_root)
+    if _is_repo_symlink(dst, repo_root):
+        return True
     if item.kind == "copy_file":
         assert item.src is not None
         return not dst.is_symlink() and dst.is_file() and dst.read_bytes() == item.src.read_bytes()

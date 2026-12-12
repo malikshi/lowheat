@@ -43,6 +43,30 @@ class InstallerTest(unittest.TestCase):
                 self.assertFalse(installed.exists())
 
     @requires_symlinks
+    def test_capability_change_keeps_ownership_and_reinstalls(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            home = Path(raw)
+            self.assertEqual(install.main(["--harness", "claude", "--home", str(home)]), 0)
+            link = home / ".claude/CLAUDE.md"
+            self.assertTrue(link.is_symlink())
+
+            with mock.patch.object(install, "symlinks_supported", return_value=False):
+                self.assertEqual(install.main(["--harness", "claude", "--home", str(home)]), 0)
+                self.assertTrue(link.is_file() and not link.is_symlink())
+                self.assertEqual(install.main(["--harness", "claude", "--home", str(home), "--check"]), 0)
+                self.assertEqual(install.main(["--harness", "claude", "--home", str(home), "--uninstall"]), 0)
+            self.assertFalse(link.exists())
+
+        with tempfile.TemporaryDirectory() as raw:
+            home = Path(raw)
+            with mock.patch.object(install, "symlinks_supported", return_value=False):
+                self.assertEqual(install.main(["--harness", "claude", "--home", str(home)]), 0)
+            self.assertEqual(install.main(["--harness", "claude", "--home", str(home)]), 0)
+            self.assertTrue((home / ".claude/CLAUDE.md").is_symlink())
+            self.assertEqual(install.main(["--harness", "claude", "--home", str(home), "--uninstall"]), 0)
+            self.assertFalse((home / ".claude/CLAUDE.md").exists())
+
+    @requires_symlinks
     def test_all_harnesses_user_install_check_and_uninstall(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             home = Path(raw)
