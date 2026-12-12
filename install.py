@@ -316,11 +316,13 @@ def _check_skill_mirrors(repo_root: Path = REPO_ROOT) -> list[str]:
 def _tree_snapshot(root: Path) -> dict[str, bytes]:
     snap: dict[str, bytes] = {}
     for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = sorted(d for d in dirnames if d not in IGNORE_CACHE)
         base = Path(dirpath)
+        dirnames[:] = sorted(
+            d for d in dirnames if d not in IGNORE_CACHE and not _is_reparse_point(base / d)
+        )
         for fname in sorted(filenames):
             fpath = base / fname
-            if fpath.suffix in IGNORE_SUFFIXES:
+            if fpath.suffix in IGNORE_SUFFIXES or _is_reparse_point(fpath):
                 continue
             rel = fpath.relative_to(root).as_posix()
             snap[rel] = fpath.read_bytes()
@@ -428,7 +430,7 @@ def _copy_tree_atomic(src: Path, dst: Path) -> None:
             target = stage / rel
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
-        if dst.exists() or dst.is_symlink():
+        if os.path.lexists(dst):
             _remove_entry(dst)
         os.replace(stage, dst)
     except Exception:
@@ -586,7 +588,7 @@ def _status(item: PlanItem, repo_root: Path) -> Literal["unchanged", "install", 
     dst = item.dst
     if _blocking_ancestor(dst) is not None:
         return "conflict"
-    exists = dst.exists() or dst.is_symlink()
+    exists = os.path.lexists(dst)
 
     if item.kind in ("symlink_file", "symlink_dir"):
         assert item.src is not None
@@ -639,7 +641,7 @@ def _status(item: PlanItem, repo_root: Path) -> Literal["unchanged", "install", 
 
 def _is_owned_for_uninstall(item: PlanItem, repo_root: Path) -> bool:
     dst = item.dst
-    if not (dst.exists() or dst.is_symlink()):
+    if not os.path.lexists(dst):
         return False
     if item.kind in ("symlink_file", "symlink_dir"):
         return _is_repo_symlink(dst, repo_root)
@@ -662,17 +664,17 @@ def _apply_item(item: PlanItem) -> None:
     if item.kind in ("symlink_file", "symlink_dir"):
         assert item.src is not None
         _ensure_parent(dst)
-        if dst.exists() or dst.is_symlink():
+        if os.path.lexists(dst):
             _remove_entry(dst)
         dst.symlink_to(item.src)
     elif item.kind == "copy_file":
         assert item.src is not None
-        if dst.is_dir() or dst.is_symlink():
+        if dst.is_dir() or dst.is_symlink() or _is_reparse_point(dst):
             _remove_entry(dst)
         _write_atomic(dst, item.src.read_bytes())
     elif item.kind == "rendered_file":
         assert item.content is not None
-        if dst.is_dir() or dst.is_symlink():
+        if dst.is_dir() or dst.is_symlink() or _is_reparse_point(dst):
             _remove_entry(dst)
         _write_atomic(dst, item.content)
     elif item.kind == "copy_dir":
@@ -799,7 +801,7 @@ def main(argv: list[str] | None = None) -> int:
         # Decide ownership for every planned target before deleting any shared link.
         owned_map = [(item, _is_owned_for_uninstall(item, REPO_ROOT)) for item in plan]
         for item, owned in owned_map:
-            if not (item.dst.exists() or item.dst.is_symlink()):
+            if not os.path.lexists(item.dst):
                 continue
             if not owned and not args.force:
                 print(f"kept (foreign): {item.dst}")
@@ -830,7 +832,7 @@ def main(argv: list[str] | None = None) -> int:
     if mirror_drift:
         for line in mirror_drift:
             print(f"error: {line}", file=sys.stderr)
-        print(f"run `{sys.executable} scripts/build.py` before installing", file=sys.stderr)
+        print(f'run "{sys.executable}" scripts/build.py before installing', file=sys.stderr)
         return 1
 
     if conflicts and not args.force:

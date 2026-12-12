@@ -483,6 +483,47 @@ class InstallerTest(unittest.TestCase):
                 if getattr(link, "is_junction", lambda: False)():
                     os.rmdir(link)
 
+    def test_force_replaces_dangling_destination_junction(self) -> None:
+        if os.name != "nt":
+            self.skipTest("junctions are Windows-only")
+        with tempfile.TemporaryDirectory() as raw:
+            home = Path(raw) / "home"
+            target = Path(raw) / "target"
+            (home / ".fx/skills").mkdir(parents=True)
+            target.mkdir()
+            link = home / ".fx/skills/agents-contract"
+            if not make_junction(link, target):
+                self.skipTest("junction creation is not permitted here")
+            target.rmdir()
+            try:
+                self.assertEqual(install.main(["--harness", "fx", "--home", str(home), "--force"]), 0)
+                self.assertTrue((link / "SKILL.md").is_file())
+                self.assertFalse(getattr(link, "is_junction", lambda: False)())
+            finally:
+                if getattr(link, "is_junction", lambda: False)():
+                    os.rmdir(link)
+
+    def test_tree_snapshot_skips_reparse_points(self) -> None:
+        if os.name != "nt":
+            self.skipTest("junctions are Windows-only")
+        with tempfile.TemporaryDirectory() as raw:
+            src = Path(raw) / "src"
+            outside = Path(raw) / "outside"
+            src.mkdir()
+            outside.mkdir()
+            (src / "a.md").write_text("a\n", encoding="utf-8")
+            (outside / "secret.md").write_text("secret\n", encoding="utf-8")
+            link = src / "linked"
+            if not make_junction(link, outside):
+                self.skipTest("junction creation is not permitted here")
+            try:
+                snap = install._tree_snapshot(src)
+                self.assertIn("a.md", snap)
+                self.assertFalse(any(key.startswith("linked/") for key in snap))
+            finally:
+                if getattr(link, "is_junction", lambda: False)():
+                    os.rmdir(link)
+
     def test_command_code_detection_uses_cli_names(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             home = Path(raw)
