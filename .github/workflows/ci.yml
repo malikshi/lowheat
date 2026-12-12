@@ -30,3 +30,26 @@ jobs:
           python3 install.py --harness all --scope project --root "$TMP_PROJ"
           python3 install.py --harness all --scope project --root "$TMP_PROJ" --check
           python3 install.py --harness all --scope project --root "$TMP_PROJ" --uninstall
+
+  verify-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check generated skill mirrors
+        run: python scripts/build.py --check
+      - name: Run test suite
+        run: python -m unittest discover -s tests -v
+      - name: Smoke test installer (symlinks may fall back to copies)
+        shell: bash
+        run: |
+          TMP_HOME=$(mktemp -d)
+          TMP_PROJ=$(mktemp -d)
+          python install.py --harness all --home "$TMP_HOME"
+          python install.py --harness all --home "$TMP_HOME" --check
+          python install.py --harness all --home "$TMP_HOME" --uninstall
+          python install.py --harness all --scope project --root "$TMP_PROJ"
+          python install.py --harness all --scope project --root "$TMP_PROJ" --check
+          python install.py --harness all --scope project --root "$TMP_PROJ" --uninstall

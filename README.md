@@ -26,6 +26,8 @@ install.py               # Installs/checks/uninstalls across Tier-1 harnesses
 
 ## Quick Start
 
+Requires Python 3.11+ (on Windows use `python` if `python3` is not on PATH).
+
 Install into all detected Tier-1 harnesses in your user home:
 
 ```bash

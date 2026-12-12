@@ -30,6 +30,7 @@ IGNORE_SUFFIXES = frozenset({".pyc", ".pyo"})
 SKILL_MIRRORS: dict[str, str] = {
     ".agents/skills/agents-contract/references/contract.md": "contract/AGENTS.md",
     ".agents/skills/agents-contract/references/loop.md": "contract/loop.md",
+    ".agents/skills/agents-contract/references/builder.md": "contract/agents/builder.md",
     ".agents/skills/ship-check-contract/references/review.md": "contract/review.md",
     ".agents/skills/ship-check-contract/references/builder.md": "contract/agents/builder.md",
     ".agents/skills/ship-check-contract/references/reviewer.md": "contract/agents/reviewer.md",
@@ -346,8 +347,26 @@ def _assert_within_root(root: Path, dst: Path) -> None:
             raise ValueError(f"target escapes project root: {dst}") from exc
 
 
-def _write_atomic(dst: Path, data: bytes) -> None:
+def _blocking_ancestor(dst: Path) -> Path | None:
+    """Nearest existing ancestor that is not a directory, so mkdir below it would fail."""
+    for parent in dst.parents:
+        if parent.is_symlink() and not parent.is_dir():
+            return parent
+        if not os.path.lexists(parent):
+            continue
+        return None if parent.is_dir() else parent
+    return None
+
+
+def _ensure_parent(dst: Path) -> None:
+    blocker = _blocking_ancestor(dst)
+    if blocker is not None:
+        blocker.unlink()
     dst.parent.mkdir(parents=True, exist_ok=True)
+
+
+def _write_atomic(dst: Path, data: bytes) -> None:
+    _ensure_parent(dst)
     fd, tmp_name = tempfile.mkstemp(dir=dst.parent, prefix=".lowheat-", suffix=".tmp")
     tmp = Path(tmp_name)
     try:
@@ -360,7 +379,7 @@ def _write_atomic(dst: Path, data: bytes) -> None:
 
 
 def _copy_tree_atomic(src: Path, dst: Path) -> None:
-    dst.parent.mkdir(parents=True, exist_ok=True)
+    _ensure_parent(dst)
     stage = Path(tempfile.mkdtemp(dir=dst.parent, prefix=".lowheat-dir-"))
     try:
         for rel, data in _tree_snapshot(src).items():
@@ -525,6 +544,8 @@ def _is_repo_symlink(path: Path, repo_root: Path) -> bool:
 
 def _status(item: PlanItem, repo_root: Path) -> Literal["unchanged", "install", "update", "conflict"]:
     dst = item.dst
+    if _blocking_ancestor(dst) is not None:
+        return "conflict"
     exists = dst.exists() or dst.is_symlink()
 
     if item.kind in ("symlink_file", "symlink_dir"):
@@ -600,7 +621,7 @@ def _apply_item(item: PlanItem) -> None:
     dst = item.dst
     if item.kind in ("symlink_file", "symlink_dir"):
         assert item.src is not None
-        dst.parent.mkdir(parents=True, exist_ok=True)
+        _ensure_parent(dst)
         if dst.is_symlink() or dst.is_file():
             dst.unlink()
         elif dst.is_dir():
@@ -670,13 +691,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--scope", choices=("user", "project"), default="user")
     parser.add_argument("--home", type=Path, default=Path.home())
     parser.add_argument("--root", type=Path, default=None, help="Target repo for --scope project.")
-    parser.add_argument("--dry-run", action="store_true")
-    parser.add_argument("--check", action="store_true", help="Exit 1 if any mirror or target is missing/drifted.")
+    parser.add_argument("--dry-run", action="store_true", help="Show planned changes without writing.")
+    parser.add_argument(
+        "--check", action="store_true", help="Read-only: exit 1 if any mirror or target is missing/drifted."
+    )
     parser.add_argument("--force", action="store_true", help="Overwrite foreign files/dirs (and prune non-symlink legacy files).")
-    parser.add_argument("--uninstall", action="store_true")
+    parser.add_argument("--uninstall", action="store_true", help="Remove owned installs; foreign files are kept.")
     parser.add_argument("--prune-legacy", action="store_true", help="Remove v1 artifacts in user scope.")
-    parser.add_argument("--list-harnesses", action="store_true")
-    parser.add_argument("--detect", action="store_true")
+    parser.add_argument("--list-harnesses", action="store_true", help="Print supported harness names.")
+    parser.add_argument("--detect", action="store_true", help="Print harnesses detected on this machine.")
     args = parser.parse_args(argv)
 
     home = args.home.expanduser().resolve()
@@ -689,14 +712,24 @@ def main(argv: list[str] | None = None) -> int:
             print(name)
         return 0
 
+    if args.check and args.uninstall:
+        print("error: --check cannot be combined with --uninstall", file=sys.stderr)
+        return 2
+    if home.exists() and not home.is_dir():
+        print(f"error: --home is not a directory: {home}", file=sys.stderr)
+        return 2
+
     project_root: Path | None = None
     if args.scope == "project":
         if args.root is None:
             print("error: --scope project requires --root PATH", file=sys.stderr)
             return 2
         project_root = args.root.expanduser().resolve()
-        if not project_root.is_dir():
+        if not project_root.exists():
             print(f"error: project root does not exist: {project_root}", file=sys.stderr)
+            return 1
+        if not project_root.is_dir():
+            print(f"error: project root is not a directory: {project_root}", file=sys.stderr)
             return 1
         if project_root == REPO_ROOT.resolve():
             print("error: refusing --scope project inside the lowheat checkout itself", file=sys.stderr)
@@ -744,6 +777,8 @@ def main(argv: list[str] | None = None) -> int:
                     parent = item.dst.parent
                     if parent.is_dir() and not any(parent.iterdir()):
                         parent.rmdir()
+        if args.prune_legacy and args.scope == "user":
+            prune_legacy(specs, home, args.dry_run, args.force, REPO_ROOT)
         return 0
 
     mirror_drift = _check_skill_mirrors(REPO_ROOT)
@@ -767,11 +802,14 @@ def main(argv: list[str] | None = None) -> int:
     if conflicts and not args.force:
         for path in conflicts:
             print(f"conflict (use --force to replace): {path}", file=sys.stderr)
-        return 1
+        if not args.dry_run:
+            return 1
 
     for item, st in statuses:
         if st == "unchanged":
             print(f"unchanged: {item.dst}")
+            continue
+        if st == "conflict" and not args.force:
             continue
         action = "replace" if st == "conflict" else st
         print(f"{'would ' + action if args.dry_run else action}: {item.dst}")
@@ -780,7 +818,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.prune_legacy and args.scope == "user":
         prune_legacy(specs, home, args.dry_run, args.force, REPO_ROOT)
-    return 0
+    return 1 if (conflicts and not args.force) else 0
 
 
 if __name__ == "__main__":

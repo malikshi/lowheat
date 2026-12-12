@@ -52,6 +52,12 @@ class BuildMirrorsTest(unittest.TestCase):
             self.assertFalse(stray_dir.exists())
             self.assertEqual(build.sync_mirrors(root, check=True), [])
 
+    def test_missing_source_fails_write_mode(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = self._stage_repo(Path(raw))
+            (root / "contract/loop.md").unlink()
+            self.assertEqual(build.main(["--root", str(root)]), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

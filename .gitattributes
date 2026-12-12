@@ -1,0 +1,2 @@
+# Checkouts are byte-identical on every platform; tests enforce exact byte budgets.
+* text=auto eol=lf

@@ -8,7 +8,7 @@ Load for independent reviews, security audits, or pre-ship checks.
 |---|---|
 | Trivial | None; the author verifies the result |
 | Standard / High-Risk | Author self-review: full diff, edge cases, tests covering observable behavior |
-| Shared-branch merge, High-Risk refactor, Security STOP trigger, requested ship check | The above plus a fresh read-only `reviewer` (code) or `auditor` (security, release) that did not write the change |
+| Any High-Risk change, shared-branch merge, Security STOP trigger, requested ship check | The above plus a fresh read-only `reviewer` (code) or `auditor` (security, release) that did not write the change |
 
 ## 2. Deterministic Diff Subject
 

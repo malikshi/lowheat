@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import os
 import sys
@@ -252,6 +254,30 @@ class InstallerTest(unittest.TestCase):
             self.assertEqual(install.main(["--harness", "claude", "--home", str(home), "--force"]), 0)
             self.assertTrue((home / ".claude/CLAUDE.md").is_symlink())
 
+    def test_list_detect_and_unknown_harness(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            home = Path(raw)
+            (home / ".grok").mkdir()
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(install.main(["--list-harnesses"]), 0)
+            self.assertEqual(out.getvalue().split(), list(install.HARNESSES))
+
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(install.main(["--detect", "--home", str(home)]), 0)
+            self.assertIn("grok", out.getvalue())
+
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(install.main(["--harness", "nope", "--home", str(home)]), 2)
+
+    def test_auto_installs_central_skills_on_empty_machine(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            home = Path(raw)
+            with mock.patch.object(install.shutil, "which", return_value=None):
+                self.assertEqual(install.main(["--harness", "auto", "--home", str(home)]), 0)
+            self.assertTrue((home / ".agents/skills/agents-contract/SKILL.md").is_file())
+
     def test_unquote_preserves_trailing_apostrophe(self) -> None:
         self.assertEqual(install._unquote("Check users' input'"), "Check users' input'")
         self.assertEqual(install._unquote('"quoted text"'), "quoted text")
@@ -326,6 +352,94 @@ class InstallerTest(unittest.TestCase):
             )
             self.assertFalse(os.path.lexists(home / ".agents/skills/agents-contract"))
             self.assertFalse(os.path.lexists(claude_skill))
+
+    def test_check_refuses_uninstall(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            home = Path(raw)
+            self.assertEqual(install.main(["--harness", "claude", "--home", str(home)]), 0)
+            installed = home / ".claude/CLAUDE.md"
+            self.assertTrue(os.path.lexists(installed))
+            rc = install.main(["--harness", "claude", "--home", str(home), "--check", "--uninstall"])
+            self.assertEqual(rc, 2)
+            self.assertTrue(os.path.lexists(installed))
+
+    def test_uninstall_prunes_legacy_when_requested(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            home = Path(raw)
+            legacy = home / ".claude/RTK.md"
+            legacy.parent.mkdir(parents=True)
+            legacy.write_text("legacy\n", encoding="utf-8")
+            self.assertEqual(install.main(["--harness", "claude", "--home", str(home)]), 0)
+            self.assertEqual(
+                install.main(
+                    ["--harness", "claude", "--home", str(home), "--uninstall", "--prune-legacy", "--force"]
+                ),
+                0,
+            )
+            self.assertFalse(legacy.exists())
+            self.assertFalse((home / ".claude/CLAUDE.md").exists())
+
+    def test_non_directory_parent_is_clean_conflict_then_forced(self) -> None:
+        for harness, blocker in (("claude", ".claude/skills"), ("fx", ".fx/skills")):
+            with self.subTest(harness=harness), tempfile.TemporaryDirectory() as raw:
+                home = Path(raw)
+                (home / blocker).parent.mkdir(parents=True)
+                (home / blocker).write_bytes(b"not a directory\n")
+
+                stderr = io.StringIO()
+                with contextlib.redirect_stderr(stderr):
+                    self.assertEqual(install.main(["--harness", harness, "--home", str(home)]), 1)
+                self.assertIn("conflict", stderr.getvalue())
+                self.assertTrue((home / blocker).is_file())
+                self.assertFalse((home / blocker).parent.joinpath("CLAUDE.md").exists())
+                self.assertEqual(install.main(["--harness", harness, "--home", str(home), "--check"]), 1)
+
+                self.assertEqual(install.main(["--harness", harness, "--home", str(home), "--force"]), 0)
+                self.assertTrue((home / blocker / "agents-contract/SKILL.md").is_file())
+                self.assertEqual(install.main(["--harness", harness, "--home", str(home), "--check"]), 0)
+
+    def test_home_must_be_a_directory(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            home_file = Path(raw) / "home-file"
+            home_file.write_text("x\n", encoding="utf-8")
+            self.assertEqual(install.main(["--harness", "claude", "--home", str(home_file)]), 2)
+            self.assertTrue(home_file.is_file())
+
+    def test_project_root_file_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw) / "root-file"
+            root.write_text("x\n", encoding="utf-8")
+            self.assertEqual(
+                install.main(["--harness", "claude", "--scope", "project", "--root", str(root)]),
+                1,
+            )
+            self.assertTrue(root.is_file())
+
+    def test_dry_run_previews_remaining_plan_despite_conflict(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            home = Path(raw)
+            memory = home / ".claude/CLAUDE.md"
+            memory.parent.mkdir(parents=True)
+            memory.write_text("my own memory\n", encoding="utf-8")
+
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+                rc = install.main(["--harness", "claude", "--home", str(home), "--dry-run"])
+            self.assertEqual(rc, 1)
+            self.assertIn("would install", out.getvalue())
+            self.assertIn("loop.md", out.getvalue())
+            self.assertNotIn("CLAUDE.md", out.getvalue())
+            self.assertEqual(memory.read_text(encoding="utf-8"), "my own memory\n")
+
+    def test_check_detects_installed_drift(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            home = Path(raw)
+            self.assertEqual(install.main(["--harness", "claude", "--home", str(home)]), 0)
+            memory = home / ".claude/CLAUDE.md"
+            self.assertTrue(os.path.lexists(memory))
+            memory.unlink()
+            memory.write_text("drifted\n", encoding="utf-8")
+            self.assertEqual(install.main(["--harness", "claude", "--home", str(home), "--check"]), 1)
 
 
 if __name__ == "__main__":
