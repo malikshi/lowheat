@@ -15,6 +15,7 @@
 
 ## Verified Harness Quirks (Dec 2026 Docs)
 
+- **Read-only is not a sandbox:** `reviewer` and `auditor` agents deny edit tools where the harness supports it, but keep shell access for `git diff`/`git log`; a shell command can still write. Codex `sandbox_mode` is advisory when the parent session is writable.
 - **Shared skills dedup:** `codex`, `opencode`, `commandcode`, and `grok` all discover `~/.agents/skills/`, so `install.py` links skills there once instead of creating duplicate entries in per-harness skill folders.
 - **`commandcode`:** Uses lowercase snake_case tool names (`read_file`, `read_directory`, `grep`, `glob`, `shell_command`, `edit_file`, `write_file`) in agent frontmatter—not Claude Code's capitalized tool IDs.
 - **`fx`:** Skips skill symlinks pointing outside its discovery roots and rejects repo profile symlinks pointing outside the workspace; `install.py` writes regular copies for `fx`, ignores `__pycache__`/`.pyc`, sets `"mcp_servers": []` on read-only profiles (`reviewer`, `auditor`), and enables `"skill"` on `builder`.

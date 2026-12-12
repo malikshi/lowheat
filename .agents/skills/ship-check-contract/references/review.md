@@ -8,11 +8,12 @@ Load for independent reviews, security audits, or pre-ship checks.
 |---|---|
 | Trivial | None; the author verifies the result |
 | Standard / High-Risk | Author self-review: full diff, edge cases, tests covering observable behavior |
-| Any High-Risk change, shared-branch merge, Security STOP trigger, requested ship check | The above plus a fresh read-only `reviewer` (code) or `auditor` (security, release) that did not write the change |
+| Security STOP trigger | The above plus a fresh read-only `auditor` that did not write the change |
+| Any other High-Risk change, shared-branch merge, requested ship check | The above plus a fresh read-only `reviewer` that did not write the change |
 
 ## 2. Deterministic Diff Subject
 
-Never review an empty `HEAD..HEAD` range. Compute the base explicitly:
+Never review an empty `HEAD..HEAD` range: compute `BASE` explicitly; if it equals `HEAD`, require an explicit base.
 
 ```bash
 DEFAULT_REF=$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null || true)
@@ -31,7 +32,7 @@ Subject — all together:
 
 Edge cases:
 - **Untracked-only change:** review that file list directly; `BASE` is irrelevant.
-- **Shallow clone** (`git rev-parse --is-shallow-repository` prints `true`): `merge-base` may be missing or truncated. Bound the subject at the graft instead (`git diff "$(git rev-list --max-parents=0 HEAD)"..HEAD`), state the bound, and do not fetch—reviewers mutate no refs.
+- **Shallow clone** (`git rev-parse --is-shallow-repository` prints `true`): `merge-base` may be missing or truncated. Bound the subject at one graft instead (`git diff "$(git rev-list --max-parents=0 HEAD | tail -1)"..HEAD`), state the bound and omissions, and do not fetch—reviewers mutate no refs.
 - **Unborn `HEAD`** (no commits yet): there is no committed range; the subject is staged plus untracked files only.
 - **Detached `HEAD`:** there is no local branch to infer; use the remote default ref and state which base you used.
 
@@ -46,7 +47,7 @@ Every reviewer gets:
 
 ## 4. Evidence-Backed Findings
 
-No speculative or stylistic nits as defects. One line per finding:
+No speculative or stylistic nits. One line per finding:
 
 `[SEVERITY][AGE] file:line — defect | failure scenario | fix direction`
 
@@ -60,9 +61,9 @@ No speculative or stylistic nits as defects. One line per finding:
 | `CRITICAL` / `HIGH` | Any | **BLOCK** | Fix and re-verify before ship |
 | `MEDIUM` | `INTRODUCED` | **BLOCK** | Fix, or explicit user deferral with recorded reason |
 | `MEDIUM` | `PRE-EXISTING` | **WARN** | Fix if trivial, else record in PR/commit body |
-| `LOW` | Any | **PASS** | Optional; fix or note without blocking |
+| `LOW` | Any | **WARN** | Optional; fix or note without blocking |
 
-Three verdict vocabularies, one axis each—never mix them:
+Three verdict vocabularies, one axis each—never mixed:
 
 | Role | Verdict | Judges |
 |---|---|---|
@@ -75,5 +76,5 @@ Verdicts must match the findings: `APPROVE` -> no findings; `WARN` -> no blockin
 ## 6. Round Caps, Panels, Read-Only Honesty
 
 - **Round cap:** at most **2 review-and-fix rounds** (3 for security-critical work), tests re-verified after each. Blocking items at the cap: stop and escalate with residual risks.
-- **Panel (optional):** only when requested or on high-stakes releases. Send the same brief through the harness catalog; never hardcode providers or endpoints. Aggregate: merge findings into one list, dedupe on `file:line` plus mechanism (highest severity wins), take the strictest verdict; a disputed finding is settled by reproduction, never by majority. Record dissent as residual risk.
-- **Read-only honesty:** read-only subagents have file-edit tools restricted, but shell access (kept for `git diff`/`git log`) is not universally sandboxed. Read-only is tool restriction plus discipline: never modify files during review. Per-harness gaps are documented in `HARNESSES.md`.
+- **Panel (optional):** only when requested or on high-stakes releases. Send one brief through the harness catalog; never hardcode providers or endpoints. Merge findings, dedupe on `file:line` plus mechanism (highest severity wins), take the strictest verdict; settle disputes by reproduction, never majority, and record dissent as residual risk.
+- **Read-only honesty:** read-only subagents have file-edit tools restricted, but shell access (kept for `git diff`/`git log`) is not universally sandboxed. Read-only is tool restriction plus discipline: never modify files during review.

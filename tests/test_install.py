@@ -6,6 +6,8 @@ import contextlib
 import io
 import json
 import os
+import stat
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -20,6 +22,13 @@ except ModuleNotFoundError:
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT))
 import install  # noqa: E402
+
+
+def make_junction(link: Path, target: Path) -> bool:
+    if os.name != "nt":
+        return False
+    result = subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(target)], capture_output=True)
+    return result.returncode == 0
 
 
 class InstallerTest(unittest.TestCase):
@@ -430,6 +439,80 @@ class InstallerTest(unittest.TestCase):
             self.assertIn("loop.md", out.getvalue())
             self.assertNotIn("CLAUDE.md", out.getvalue())
             self.assertEqual(memory.read_text(encoding="utf-8"), "my own memory\n")
+
+    def test_project_junction_escape_refused(self) -> None:
+        if os.name != "nt":
+            self.skipTest("junctions are Windows-only")
+        with tempfile.TemporaryDirectory() as raw:
+            outside = Path(raw) / "outside"
+            proj = Path(raw) / "proj"
+            outside.mkdir()
+            proj.mkdir()
+            link = proj / ".claude"
+            if not make_junction(link, outside):
+                self.skipTest("junction creation is not permitted here")
+            try:
+                self.assertEqual(
+                    install.main(
+                        ["--harness", "claude", "--scope", "project", "--root", str(proj), "--force"]
+                    ),
+                    1,
+                )
+                self.assertEqual(list(outside.rglob("*")), [])
+            finally:
+                if getattr(link, "is_junction", lambda: False)():
+                    os.rmdir(link)
+
+    def test_force_replaces_destination_junction_without_touching_target(self) -> None:
+        if os.name != "nt":
+            self.skipTest("junctions are Windows-only")
+        with tempfile.TemporaryDirectory() as raw:
+            home = Path(raw) / "home"
+            target = Path(raw) / "target"
+            (home / ".fx/skills").mkdir(parents=True)
+            target.mkdir()
+            (target / "keep.txt").write_text("keep\n", encoding="utf-8")
+            link = home / ".fx/skills/agents-contract"
+            if not make_junction(link, target):
+                self.skipTest("junction creation is not permitted here")
+            try:
+                self.assertEqual(install.main(["--harness", "fx", "--home", str(home), "--force"]), 0)
+                self.assertTrue((home / ".fx/skills/agents-contract/SKILL.md").is_file())
+                self.assertEqual(sorted(p.name for p in target.iterdir()), ["keep.txt"])
+            finally:
+                if getattr(link, "is_junction", lambda: False)():
+                    os.rmdir(link)
+
+    def test_command_code_detection_uses_cli_names(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            home = Path(raw)
+            for binary in ("command-code", "commandcode", "cmdc"):
+                with self.subTest(binary=binary), mock.patch.object(
+                    install.shutil,
+                    "which",
+                    side_effect=lambda name, target=binary: "/bin/x" if name == target else None,
+                ):
+                    self.assertIn("commandcode", install.detect_harnesses(home))
+
+    def test_self_install_subdirectory_refused(self) -> None:
+        rc = install.main(["--harness", "claude", "--scope", "project", "--root", str(REPO_ROOT / "tests")])
+        self.assertEqual(rc, 1)
+
+    @unittest.skipIf(os.name == "nt", "POSIX mode bits")
+    def test_installed_modes_follow_umask(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            proj = Path(raw) / "proj"
+            proj.mkdir()
+            self.assertEqual(
+                install.main(["--harness", "claude", "--scope", "project", "--root", str(proj)]),
+                0,
+            )
+            mask = os.umask(0)
+            os.umask(mask)
+            self.assertEqual(stat.S_IMODE((proj / "AGENTS.md").stat().st_mode), 0o666 & ~mask)
+            self.assertEqual(
+                stat.S_IMODE((proj / ".claude/skills/agents-contract").stat().st_mode), 0o777 & ~mask
+            )
 
     def test_check_detects_installed_drift(self) -> None:
         with tempfile.TemporaryDirectory() as raw:

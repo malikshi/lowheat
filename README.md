@@ -48,13 +48,14 @@ python3 install.py --harness auto --check
 python3 install.py --harness auto --force --prune-legacy
 
 # Portable project-scope install (copies files into an existing repo; no absolute symlinks)
+# Existing AGENTS.md/CLAUDE.md are conflicts, not upgrades: merge or back them up before --force
 python3 install.py --harness claude,codex --scope project --root /path/to/repo
 
 # Remove owned installs cleanly
 python3 install.py --harness all --uninstall
 ```
 
-You can also install the two skills directly with any Agent-Skills-compatible CLI:
+You can also install the two skills directly with any Agent-Skills-compatible CLI; they are designed as a pair, so install both:
 
 ```bash
 npx skills add malikshi/lowheat

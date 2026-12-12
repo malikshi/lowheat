@@ -9,6 +9,7 @@ import functools
 import json
 import os
 import shutil
+import stat
 import sys
 import tempfile
 from pathlib import Path
@@ -103,7 +104,7 @@ HARNESSES: dict[str, HarnessSpec] = {
     ),
     "commandcode": HarnessSpec(
         name="commandcode",
-        binaries=("cmd", "commandcode"),
+        binaries=("command-code", "commandcode", "cmdc", "cmd"),
         user_dir=".commandcode",
         skill_subdir=None,
         central_skills=True,
@@ -332,19 +333,57 @@ def _trees_equal(src: Path, dst: Path) -> bool:
     return _tree_snapshot(src) == _tree_snapshot(dst)
 
 
+def _is_reparse_point(path: Path) -> bool:
+    """Symlinks, junctions, and other Windows reparse points can redirect writes."""
+    if path.is_symlink():
+        return True
+    is_junction = getattr(path, "is_junction", None)
+    if is_junction is not None and is_junction():
+        return True
+    if os.name == "nt":
+        try:
+            return bool(path.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+        except (OSError, AttributeError):
+            return False
+    return False
+
+
+def _remove_entry(path: Path) -> None:
+    """Remove a file or link without ever following it into a directory target."""
+    if _is_reparse_point(path):
+        try:
+            path.unlink()
+        except OSError:
+            os.rmdir(path)
+    elif path.is_dir():
+        shutil.rmtree(path)
+    else:
+        path.unlink()
+
+
+def _default_mode(perm: int) -> int:
+    mask = os.umask(0)
+    os.umask(mask)
+    return perm & ~mask
+
+
 def _assert_within_root(root: Path, dst: Path) -> None:
     resolved_root = root.resolve()
     rel = dst.relative_to(root)
     cur = root
     for part in rel.parts[:-1]:
         cur = cur / part
-        if cur.is_symlink():
-            raise ValueError(f"refusing symlinked parent inside project root: {cur}")
-    if dst.parent.exists():
-        try:
-            dst.parent.resolve().relative_to(resolved_root)
-        except (ValueError, OSError, RuntimeError) as exc:
-            raise ValueError(f"target escapes project root: {dst}") from exc
+        if _is_reparse_point(cur):
+            raise ValueError(f"refusing symlinked or junctioned parent inside project root: {cur}")
+        if not os.path.lexists(cur):
+            break
+    probe = dst.parent
+    while not probe.exists() and probe != probe.parent:
+        probe = probe.parent
+    try:
+        probe.resolve().relative_to(resolved_root)
+    except (ValueError, OSError, RuntimeError) as exc:
+        raise ValueError(f"target escapes project root: {dst}") from exc
 
 
 def _blocking_ancestor(dst: Path) -> Path | None:
@@ -361,7 +400,8 @@ def _blocking_ancestor(dst: Path) -> Path | None:
 def _ensure_parent(dst: Path) -> None:
     blocker = _blocking_ancestor(dst)
     if blocker is not None:
-        blocker.unlink()
+        print(f"removed blocking path: {blocker}")
+        _remove_entry(blocker)
     dst.parent.mkdir(parents=True, exist_ok=True)
 
 
@@ -372,6 +412,7 @@ def _write_atomic(dst: Path, data: bytes) -> None:
     try:
         with os.fdopen(fd, "wb") as handle:
             handle.write(data)
+        os.chmod(tmp, _default_mode(0o666))
         os.replace(tmp, dst)
     except Exception:
         tmp.unlink(missing_ok=True)
@@ -382,14 +423,13 @@ def _copy_tree_atomic(src: Path, dst: Path) -> None:
     _ensure_parent(dst)
     stage = Path(tempfile.mkdtemp(dir=dst.parent, prefix=".lowheat-dir-"))
     try:
+        os.chmod(stage, _default_mode(0o777))
         for rel, data in _tree_snapshot(src).items():
             target = stage / rel
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
-        if dst.is_symlink() or dst.is_file():
-            dst.unlink()
-        elif dst.is_dir():
-            shutil.rmtree(dst)
+        if dst.exists() or dst.is_symlink():
+            _remove_entry(dst)
         os.replace(stage, dst)
     except Exception:
         shutil.rmtree(stage, ignore_errors=True)
@@ -622,20 +662,18 @@ def _apply_item(item: PlanItem) -> None:
     if item.kind in ("symlink_file", "symlink_dir"):
         assert item.src is not None
         _ensure_parent(dst)
-        if dst.is_symlink() or dst.is_file():
-            dst.unlink()
-        elif dst.is_dir():
-            shutil.rmtree(dst)
+        if dst.exists() or dst.is_symlink():
+            _remove_entry(dst)
         dst.symlink_to(item.src)
     elif item.kind == "copy_file":
         assert item.src is not None
-        if dst.is_dir() and not dst.is_symlink():
-            shutil.rmtree(dst)
+        if dst.is_dir() or dst.is_symlink():
+            _remove_entry(dst)
         _write_atomic(dst, item.src.read_bytes())
     elif item.kind == "rendered_file":
         assert item.content is not None
-        if dst.is_dir() and not dst.is_symlink():
-            shutil.rmtree(dst)
+        if dst.is_dir() or dst.is_symlink():
+            _remove_entry(dst)
         _write_atomic(dst, item.content)
     elif item.kind == "copy_dir":
         assert item.src is not None
@@ -677,10 +715,7 @@ def prune_legacy(
                 continue
             print(f"{'would prune' if dry_run else 'pruned'}: {path}")
             if not dry_run:
-                if path.is_dir():
-                    shutil.rmtree(path)
-                else:
-                    path.unlink()
+                _remove_entry(path)
             removed += 1
     return removed
 
@@ -696,7 +731,9 @@ def main(argv: list[str] | None = None) -> int:
         "--check", action="store_true", help="Read-only: exit 1 if any mirror or target is missing/drifted."
     )
     parser.add_argument("--force", action="store_true", help="Overwrite foreign files/dirs (and prune non-symlink legacy files).")
-    parser.add_argument("--uninstall", action="store_true", help="Remove owned installs; foreign files are kept.")
+    parser.add_argument(
+        "--uninstall", action="store_true", help="Remove owned installs; foreign files are kept unless --force."
+    )
     parser.add_argument("--prune-legacy", action="store_true", help="Remove v1 artifacts in user scope.")
     parser.add_argument("--list-harnesses", action="store_true", help="Print supported harness names.")
     parser.add_argument("--detect", action="store_true", help="Print harnesses detected on this machine.")
@@ -731,8 +768,8 @@ def main(argv: list[str] | None = None) -> int:
         if not project_root.is_dir():
             print(f"error: project root is not a directory: {project_root}", file=sys.stderr)
             return 1
-        if project_root == REPO_ROOT.resolve():
-            print("error: refusing --scope project inside the lowheat checkout itself", file=sys.stderr)
+        if project_root.is_relative_to(REPO_ROOT.resolve()):
+            print("error: refusing --scope project inside the lowheat checkout", file=sys.stderr)
             return 1
 
     requested = args.harness or ["auto"]
@@ -749,7 +786,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.scope == "user" and not args.uninstall and not symlinks_supported() and any(
         not spec.copy_mode for spec in specs
     ):
-        print("note: symlink creation is not permitted here; installing copies (re-run install after updating lowheat)")
+        print("note: symlink creation is not permitted here; installing copies (re-run with --force after updating lowheat)")
     if project_root is not None:
         for item in plan:
             try:
@@ -769,10 +806,7 @@ def main(argv: list[str] | None = None) -> int:
                 continue
             print(f"{'would remove' if args.dry_run else 'removed'}: {item.dst}")
             if not args.dry_run:
-                if item.dst.is_symlink() or item.dst.is_file():
-                    item.dst.unlink()
-                elif item.dst.is_dir():
-                    shutil.rmtree(item.dst)
+                _remove_entry(item.dst)
                 if item.prune_empty_parent:
                     parent = item.dst.parent
                     if parent.is_dir() and not any(parent.iterdir()):
@@ -796,7 +830,7 @@ def main(argv: list[str] | None = None) -> int:
     if mirror_drift:
         for line in mirror_drift:
             print(f"error: {line}", file=sys.stderr)
-        print("run `python3 scripts/build.py` before installing", file=sys.stderr)
+        print(f"run `{sys.executable} scripts/build.py` before installing", file=sys.stderr)
         return 1
 
     if conflicts and not args.force:
