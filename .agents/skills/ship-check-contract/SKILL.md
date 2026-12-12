@@ -8,23 +8,28 @@ metadata:
 
 # Ship Check Contract
 
-Independent review and release-gate workflow using read-only subagents.
+Read-only review and release gate.
 
-## References
+## Skip or Apply
 
-- `references/review.md` — Diff range resolution, evidence format, severity gate, round caps, and multi-model panel rules.
-- `references/reviewer.md` — Independent code/diff reviewer role.
-- `references/auditor.md` — Security & release-gate auditor role.
-- `references/builder.md` — Scoped remediation worker role (only if user approves fixes).
+| Situation | Do |
+|---|---|
+| Review, audit, merge-ready, or ship-ready request | Run the procedure below |
+| Your own diff needs a first pass | Author self-review only; independent review needs someone who did not write it |
+| No diff, nothing changed, or a process question | Answer; nothing to gate |
+
+## Reference by Symptom
+
+| Symptom | Read |
+|---|---|
+| Need the diff range, findings format, severity table, or round cap | `references/review.md` |
+| Correctness, regressions, edge cases | `references/reviewer.md` |
+| Security boundary, packaging, release gate | `references/auditor.md` |
+| Approved fixes to apply afterwards | `references/builder.md` |
 
 ## Procedure
 
-1. **Compute exact subject:** Resolve `BASE` via `git merge-base` (or empty tree on unborn `HEAD`) plus uncommitted working-tree changes per `references/review.md`. Never review `HEAD..HEAD`.
-2. **Dispatch read-only review:**
-   - Run fresh `reviewer` for correctness, edge cases, and regressions.
-   - Run fresh `auditor` for security STOP triggers, packaging/manifest checks, or release gates.
-   - If subagents are unavailable, execute the same read-only checklist in-session and note the fallback.
-3. **Enforce gate:**
-   - **BLOCK / NO-GO:** Any `CRITICAL`, `HIGH`, or `INTRODUCED MEDIUM` finding.
-   - **Fix loop:** Cap at 2 review-and-fix rounds (3 max for security-critical changes); re-run tests after every fix.
-4. **Emit decision packet:** Report verdict (`APPROVE`/`WARN`/`BLOCK` or `GATE: GO`/`NO-GO`), verified checks, findings by severity/age, and residual risks.
+1. **Compute subject:** resolve `BASE` as in `references/review.md`; never review `HEAD..HEAD`; include staged, unstaged, and untracked files.
+2. **Dispatch fresh read-only roles:** `reviewer` for correctness, `auditor` for Security STOP triggers, packaging, or release gates. If subagents are unavailable, run the same checklist in-session and say so.
+3. **Enforce the gate:** any `CRITICAL`, `HIGH`, or `INTRODUCED MEDIUM` finding -> `BLOCK` / `GATE: NO-GO`. Fix loop cap: 2 rounds (3 for security-critical), tests re-run after each.
+4. **Decision packet:** verdict, checks verified with outcomes, findings as `[SEVERITY][AGE] file:line` lines, and residual risks.
