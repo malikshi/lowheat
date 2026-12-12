@@ -32,7 +32,7 @@ Dispatch `builder` subagents only for independent units with **disjoint write pa
 4. **Integration gate:** after `PASS`, confirm `git status --short` and `git diff --name-only` stay inside `WRITES`; a unit that wrote outside is failed, not merged:
    - Restore only its paths (`git checkout <baseline> -- <paths>`), and only if no one else touched them.
    - Keep passing units; re-dispatch the failed one narrower or do it yourself.
-5. **Full verification once** on the combined state; per-unit passes are not an integrated pass.
+5. **Full verification once** on the combined state; per-unit passes are not integrated.
 6. **No subagents:** run the same units sequentially.
 
 ## 4. Session Handover
@@ -51,6 +51,6 @@ For decisions expensive to reverse (API, schema, security):
 
 1. **Propose:** 3 designers, one brief, no peer visibility; each returns a design and rationale.
 2. **Cross-review:** each reviews the other two, keeps what survives, records rejections; repeat once.
-3. **Vote:** judges who did not design rank the finalists; Borda (N-1..0) wins, ties to the rubric's first criterion.
-4. **Graft, don't crown:** ship the winner plus only verified fixes from runners-up, and record winner, ranking, and rejected grafts in the PR.
-5. **Gate:** the vote chooses the design; the ship gate still applies.
+3. **Vote:** judges who did not design rank the finalists on preserved invariants, clarity, and cost; Borda (N-1..0) wins, ties to preserved invariants.
+4. **Graft, don't crown:** ship the winner plus only verified fixes from runners-up, and record winner, ranking, and rejected grafts.
+5. **Gate:** the vote chooses; the ship gate still applies.
