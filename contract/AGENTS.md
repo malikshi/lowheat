@@ -72,7 +72,7 @@ Load on trigger only, by bare filename—never eagerly import into every session
 
 | Load | When |
 |---|---|
-| `loop.md` | work spans multiple steps, fan-out, retry limits, or a mid-task pause/handover |
+| `loop.md` | work spans multiple steps, fan-out, retry limits, a design contest, or a mid-task pause/handover |
 | `review.md` | any independent review, security audit, severity gate, or pre-ship check |
 | skill `agents-contract` | start of coding work beyond a typo fix |
 | skill `ship-check-contract` | review, audit, merge, or release readiness is requested |
