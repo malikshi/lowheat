@@ -25,6 +25,7 @@ Execution router for the lean `lowheat` operating contract.
 |---|---|
 | Unsure of precedence, sizing, gates, or engineering standards | `references/contract.md`, only if `AGENTS.md` is not already in context |
 | Do not know the step order, retry cap, fan-out rules, or handover shape | `references/loop.md` |
+| Choosing between competing designs | `references/loop.md` §5 |
 | Need a review verdict or ship gate | `ship-check-contract` skill |
 
 ## Checklist
