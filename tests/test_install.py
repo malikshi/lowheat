@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 try:
     import tomllib
@@ -20,6 +21,28 @@ import install  # noqa: E402
 
 
 class InstallerTest(unittest.TestCase):
+    requires_symlinks = unittest.skipUnless(install.symlinks_supported(), "symlink creation is not permitted here")
+
+    def test_symlink_fallback_installs_copies(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            home = Path(raw)
+            specs = install.resolve_harnesses(["claude"], home, "user")
+            with mock.patch.object(install, "symlinks_supported", return_value=False):
+                plan = install.build_plan(specs, "user", home, None)
+                kinds = {item.kind for item in plan}
+                self.assertNotIn("symlink_file", kinds)
+                self.assertNotIn("symlink_dir", kinds)
+                self.assertEqual(install.main(["--harness", "claude", "--home", str(home)]), 0)
+                self.assertEqual(install.main(["--harness", "claude", "--home", str(home), "--check"]), 0)
+
+            installed = home / ".claude/CLAUDE.md"
+            self.assertTrue(installed.is_file() and not installed.is_symlink())
+            self.assertEqual(installed.read_bytes(), (REPO_ROOT / "contract/AGENTS.md").read_bytes())
+            self.assertFalse((home / ".claude/skills/agents-contract").is_symlink())
+            self.assertEqual(install.main(["--harness", "claude", "--home", str(home), "--uninstall"]), 0)
+            self.assertFalse(installed.exists())
+
+    @requires_symlinks
     def test_all_harnesses_user_install_check_and_uninstall(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             home = Path(raw)
@@ -111,7 +134,9 @@ class InstallerTest(unittest.TestCase):
             with self.subTest(harness=harness), tempfile.TemporaryDirectory() as raw:
                 home = Path(raw)
                 self.assertEqual(install.main(["--harness", harness, "--home", str(home)]), 0)
-                self.assertTrue((home / ".agents/skills/agents-contract").is_symlink())
+                shared = home / ".agents/skills/agents-contract"
+                self.assertTrue((shared / "SKILL.md").is_file())
+                self.assertFalse((home / f".{harness}/skills").exists())
                 if harness == "opencode":
                     rev = (home / ".config/opencode/agents/reviewer.md").read_text(encoding="utf-8")
                     self.assertNotIn("name:", rev)
@@ -151,6 +176,7 @@ class InstallerTest(unittest.TestCase):
             self.assertEqual(rc, 1)
             self.assertFalse(missing.exists())
 
+    @requires_symlinks
     def test_prune_legacy_handles_symlinks_and_non_symlink_artifacts(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             home = Path(raw)
@@ -188,6 +214,7 @@ class InstallerTest(unittest.TestCase):
             self.assertFalse(old_rf.exists())
             self.assertFalse((home / ".fx/skills/agent-teams-contract").exists())
 
+    @requires_symlinks
     def test_symlink_loop_is_conflict_not_crash(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             home = Path(raw)
@@ -230,6 +257,7 @@ class InstallerTest(unittest.TestCase):
             self.assertFalse((proj / "GEMINI.md").exists())
             self.assertTrue((proj / ".agents/skills/ship-check-contract/SKILL.md").is_file())
 
+    @requires_symlinks
     def test_project_symlink_escape_refused_even_with_force(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             outside = Path(raw) / "outside"
@@ -259,6 +287,7 @@ class InstallerTest(unittest.TestCase):
             self.assertEqual(install.main(["--harness", "fx", "--home", str(home), "--force"]), 0)
             self.assertEqual([p.name for p in target.parent.glob("*.bak*")], [])
 
+    @requires_symlinks
     def test_uninstall_decides_ownership_before_deleting_shared_links(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             home = Path(raw)

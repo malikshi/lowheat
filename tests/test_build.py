@@ -11,6 +11,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 import build  # noqa: E402
+import install  # noqa: E402
 
 
 class BuildMirrorsTest(unittest.TestCase):
@@ -20,6 +21,7 @@ class BuildMirrorsTest(unittest.TestCase):
             (tmp / ".agents/skills" / skill / "references").mkdir(parents=True)
         return tmp
 
+    @unittest.skipUnless(install.symlinks_supported(), "symlink creation is not permitted here")
     def test_sync_check_drift_symlink_and_stray_dir_cleanup(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             root = self._stage_repo(Path(raw))
