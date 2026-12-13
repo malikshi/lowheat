@@ -68,7 +68,7 @@ Report every non-Trivial task as `Changed -> Verified -> Risks -> Next`, one lin
 
 ## Companions & Skills
 
-Load on trigger only, by bare filename—never eagerly import into every session:
+Load on trigger only, from its installed path or skill reference—never eagerly import into every session:
 
 | Load | When |
 |---|---|

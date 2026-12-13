@@ -28,6 +28,7 @@ BYTE_BUDGETS: dict[str, int] = {
 
 REF_RE = re.compile(r"`(references/[A-Za-z0-9._/-]+)`")
 VERSION_RE = re.compile(r'^version\s*=\s*"([^"]+)"', re.MULTILINE)
+SKILL_NAME_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 
 
 def _unquote(val: str) -> str:
@@ -112,6 +113,25 @@ class ContractInvariantsTest(unittest.TestCase):
             self.assertEqual(meta.get("version"), pkg_version)
             for match in REF_RE.findall(text):
                 self.assertTrue((sdir / match).is_file(), f"broken ref {match} in {sdir.name}")
+
+    def test_skill_frontmatter_spec_compliance(self) -> None:
+        for sdir in sorted(p for p in (REPO_ROOT / ".agents/skills").iterdir() if p.is_dir()):
+            with self.subTest(skill=sdir.name):
+                fm = parse_frontmatter((sdir / "SKILL.md").read_text(encoding="utf-8"))
+                name = fm.get("name")
+                self.assertIsInstance(name, str)
+                assert isinstance(name, str)
+                self.assertRegex(name, SKILL_NAME_RE)
+                self.assertLessEqual(len(name), 64)
+                desc = fm.get("description")
+                self.assertIsInstance(desc, str)
+                assert isinstance(desc, str)
+                self.assertTrue(desc.strip())
+                self.assertLessEqual(len(desc), 1024)
+                for key in fm:
+                    self.assertIn(
+                        key, {"name", "description", "license", "compatibility", "allowed-tools", "metadata"}, key
+                    )
 
     def test_agent_frontmatter_and_companion_parity(self) -> None:
         agents_dir = REPO_ROOT / "contract/agents"

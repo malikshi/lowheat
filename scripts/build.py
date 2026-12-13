@@ -15,6 +15,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 MIRRORS: dict[str, str] = {
     ".agents/skills/agents-contract/references/contract.md": "contract/AGENTS.md",
     ".agents/skills/agents-contract/references/loop.md": "contract/loop.md",
+    ".agents/skills/agents-contract/references/builder.md": "contract/agents/builder.md",
     ".agents/skills/ship-check-contract/references/review.md": "contract/review.md",
     ".agents/skills/ship-check-contract/references/builder.md": "contract/agents/builder.md",
     ".agents/skills/ship-check-contract/references/reviewer.md": "contract/agents/reviewer.md",
@@ -95,6 +96,8 @@ def main(argv: list[str] | None = None) -> int:
         print(line)
     if args.check:
         return 1 if results else 0
+    if any(line.startswith("missing source:") for line in results):
+        return 1
     if not results:
         print("unchanged")
     return 0
